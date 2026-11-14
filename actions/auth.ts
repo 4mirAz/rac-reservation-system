@@ -1,0 +1,426 @@
+"use server";
+
+/**
+ * RAC Shared Resource Reservation System
+ * Server Actions: Pengesahan & Pengurusan Pengguna (Auth & Profiles)
+ * Mengikut spesifikasi API_CONTRACT.md dan PRD FR1 & FR10
+ */
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  signUpSchema,
+  loginSchema,
+  updateProfileSchema,
+  updateUserStatusSchema,
+  type SignUpInput,
+  type LoginInput,
+  type UpdateProfileInput,
+  type UpdateUserStatusInput,
+} from "@/lib/validations";
+
+export interface ActionResult<T = any> {
+  success: boolean;
+  data?: T;
+  error?: string;
+  code?: string;
+}
+
+/**
+ * 1. Pendaftaran Staf Baru (signUpStaff)
+ * Peraturan PRD FR1:
+ * - Domain emel mesti @rac.gov.my
+ * - Akaun dicipta dengan status 'pending' (memerlukan Admin aktifkan)
+ * - Auto-confirm email di peringkat Auth supaya staf boleh login terus untuk lihat availability
+ */
+export async function signUpStaff(input: SignUpInput): Promise<ActionResult<{ userId: string }>> {
+  try {
+    const validated = signUpSchema.safeParse(input);
+    if (!validated.success) {
+      const firstError = validated.error.errors[0]?.message || "Input tidak sah";
+      return { success: false, error: firstError, code: "VALIDATION_ERROR" };
+    }
+
+    const { fullName, email, password, department, phone } = validated.data;
+    const cleanEmail = email.trim().toLowerCase();
+
+    // Guna Supabase Admin Client (Service Role) untuk mendaftar pengguna
+    // Ini mengelakkan isu email verification block untuk domain kerajaan @rac.gov.my
+    const adminSupabase = createAdminClient();
+
+    // 1. Cipta pengguna Auth yang disahkan automatik (email_confirm: true)
+    const { data: authUser, error: authError } = await adminSupabase.auth.admin.createUser({
+      email: cleanEmail,
+      password: password,
+      email_confirm: true,
+      user_metadata: {
+        full_name: fullName.trim(),
+        department: department?.trim() || null,
+        phone: phone?.trim() || null,
+        role: "staff",
+        status: "pending",
+        preferred_language: "ms",
+      },
+    });
+
+    if (authError) {
+      // Sekiranya emel sudah wujud
+      if (authError.message.includes("already registered") || authError.message.includes("already exists")) {
+        return {
+          success: false,
+          error: "Emel ini telah didaftarkan dalam sistem. Sila pergi ke halaman log masuk.",
+          code: "USER_EXISTS",
+        };
+      }
+      return {
+        success: false,
+        error: authError.message || "Gagal mendaftarkan akaun.",
+        code: "AUTH_ERROR",
+      };
+    }
+
+    if (!authUser.user) {
+      return {
+        success: false,
+        error: "Ralat mencipta pengguna.",
+        code: "AUTH_ERROR",
+      };
+    }
+
+    const userId = authUser.user.id;
+
+    // 2. Pastikan row dalam public.profiles wujud dan tepat
+    const { error: profileError } = await adminSupabase
+      .from("profiles")
+      .upsert({
+        id: userId,
+        full_name: fullName.trim(),
+        email: cleanEmail,
+        department: department?.trim() || null,
+        phone: phone?.trim() || null,
+        role: "staff",
+        status: "pending", // Status awal wajib 'pending'
+        preferred_language: "ms",
+        theme: "light",
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "id" });
+
+    if (profileError) {
+      console.error("Ralat menyimpan profil pengguna:", profileError);
+    }
+
+    return {
+      success: true,
+      data: { userId },
+    };
+  } catch (err: any) {
+    console.error("Ralat tidak dijangka signUpStaff:", err);
+    return {
+      success: false,
+      error: "Berlaku masalah pada pelayan semasa mendaftar.",
+      code: "SERVER_ERROR",
+    };
+  }
+}
+
+/**
+ * 2. Log Masuk Staf (signInStaff)
+ */
+export async function signInStaff(input: LoginInput): Promise<ActionResult<{ userId: string }>> {
+  try {
+    const validated = loginSchema.safeParse(input);
+    if (!validated.success) {
+      const firstError = validated.error.errors[0]?.message || "Maklumat log masuk tidak lengkap";
+      return { success: false, error: firstError, code: "VALIDATION_ERROR" };
+    }
+
+    const { email, password } = validated.data;
+    const cleanEmail = email.trim().toLowerCase();
+    const supabase = createClient();
+
+    // Cuba log masuk
+    let { data, error } = await supabase.auth.signInWithPassword({
+      email: cleanEmail,
+      password,
+    });
+
+    // Sekiranya ada ralat "Email not confirmed", sahkan automatik melalui admin client dan cuba semula
+    if (error && error.message.toLowerCase().includes("email not confirmed")) {
+      try {
+        const adminSupabase = createAdminClient();
+        const { data: userList } = await adminSupabase.auth.admin.listUsers();
+        const existing = userList?.users.find((u) => u.email?.toLowerCase() === cleanEmail);
+        if (existing) {
+          await adminSupabase.auth.admin.updateUserById(existing.id, {
+            email_confirm: true,
+          });
+          // Cuba login semula
+          const retry = await supabase.auth.signInWithPassword({
+            email: cleanEmail,
+            password,
+          });
+          data = retry.data;
+          error = retry.error;
+        }
+      } catch (adminErr) {
+        console.error("Gagal auto-confirm email:", adminErr);
+      }
+    }
+
+    if (error || !data.user) {
+      return {
+        success: false,
+        error: "Emel atau kata laluan tidak sah.",
+        code: "INVALID_CREDENTIALS",
+      };
+    }
+
+    // Semak status penggantungan akaun
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("status, role")
+      .eq("id", data.user.id)
+      .single();
+
+    if (profile?.status === "suspended") {
+      await supabase.auth.signOut();
+      return {
+        success: false,
+        error: "Akaun anda telah digantung oleh pihak pentadbir RAC.",
+        code: "ACCOUNT_SUSPENDED",
+      };
+    }
+
+    revalidatePath("/", "layout");
+    return {
+      success: true,
+      data: { userId: data.user.id },
+    };
+  } catch (err: any) {
+    console.error("Ralat signInStaff:", err);
+    return {
+      success: false,
+      error: "Ralat pelayan semasa log masuk.",
+      code: "SERVER_ERROR",
+    };
+  }
+}
+
+/**
+ * 3. Log Keluar Staf (signOutStaff)
+ */
+export async function signOutStaff() {
+  const supabase = createClient();
+  await supabase.auth.signOut();
+  revalidatePath("/", "layout");
+  redirect("/login");
+}
+
+/**
+ * 4. Dapatkan Profil Semasa (getCurrentProfile)
+ */
+export async function getCurrentProfile() {
+  try {
+    const supabase = createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+
+    if (!user) return null;
+
+    const { data: profile, error } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("id", user.id)
+      .single();
+
+    if (error || !profile) return null;
+
+    return profile;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 5. Kemas Kini Profil Diri Sendiri (updateProfile)
+ */
+export async function updateProfile(input: UpdateProfileInput): Promise<ActionResult> {
+  try {
+    const supabase = createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+
+    if (!user) {
+      return { success: false, error: "Sila log masuk terlebih dahulu.", code: "UNAUTHORIZED" };
+    }
+
+    const validated = updateProfileSchema.safeParse(input);
+    if (!validated.success) {
+      return {
+        success: false,
+        error: validated.error.errors[0]?.message || "Input tidak sah",
+        code: "VALIDATION_ERROR",
+      };
+    }
+
+    const payload: any = {
+      updated_at: new Date().toISOString(),
+    };
+
+    if (validated.data.fullName) payload.full_name = validated.data.fullName.trim();
+    if (validated.data.department !== undefined) payload.department = validated.data.department.trim();
+    if (validated.data.phone !== undefined) payload.phone = validated.data.phone.trim();
+    if (validated.data.preferredLanguage) payload.preferred_language = validated.data.preferredLanguage;
+    if (validated.data.theme) payload.theme = validated.data.theme;
+
+    const { error } = await supabase
+      .from("profiles")
+      .update(payload)
+      .eq("id", user.id);
+
+    if (error) {
+      return { success: false, error: "Gagal mengemaskini profil: " + error.message, code: "DB_ERROR" };
+    }
+
+    revalidatePath("/profile");
+    revalidatePath("/", "layout");
+
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: "Ralat pelayan.", code: "SERVER_ERROR" };
+  }
+}
+
+/**
+ * 6. Pengaktifan Pengguna oleh Admin (activateUser)
+ */
+export async function activateUser(userId: string): Promise<ActionResult> {
+  try {
+    const supabase = createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+
+    if (!user) {
+      return { success: false, error: "Tidak dibenarkan.", code: "UNAUTHORIZED" };
+    }
+
+    const { data: caller } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", user.id)
+      .single();
+
+    if (caller?.role !== "admin") {
+      return { success: false, error: "Hanya Admin RAC dibenarkan mengaktifkan akaun.", code: "FORBIDDEN" };
+    }
+
+    // Guna admin client untuk pastikan update status berjaya
+    const adminSupabase = createAdminClient();
+    const { error } = await adminSupabase
+      .from("profiles")
+      .update({
+        status: "active",
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", userId);
+
+    if (error) {
+      return { success: false, error: error.message, code: "DB_ERROR" };
+    }
+
+    revalidatePath("/admin/users");
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: "Ralat pelayan.", code: "SERVER_ERROR" };
+  }
+}
+
+/**
+ * 7. Kemas kini Status dan Peranan Pengguna (Admin sahaja)
+ */
+export async function updateUserStatusAndRole(input: UpdateUserStatusInput): Promise<ActionResult> {
+  try {
+    const supabase = createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+
+    if (!user) {
+      return { success: false, error: "Tidak dibenarkan.", code: "UNAUTHORIZED" };
+    }
+
+    const { data: caller } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", user.id)
+      .single();
+
+    if (caller?.role !== "admin") {
+      return { success: false, error: "Hanya Admin RAC dibenarkan mengubah status atau peranan pengguna.", code: "FORBIDDEN" };
+    }
+
+    const validated = updateUserStatusSchema.safeParse(input);
+    if (!validated.success) {
+      return { success: false, error: "Data input tidak sah", code: "VALIDATION_ERROR" };
+    }
+
+    const { userId, status, role } = validated.data;
+    const adminSupabase = createAdminClient();
+
+    const payload: any = {
+      status,
+      updated_at: new Date().toISOString(),
+    };
+
+    if (role) {
+      payload.role = role;
+    }
+
+    const { error } = await adminSupabase
+      .from("profiles")
+      .update(payload)
+      .eq("id", userId);
+
+    if (error) {
+      return { success: false, error: error.message, code: "DB_ERROR" };
+    }
+
+    revalidatePath("/admin/users");
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: "Ralat pelayan.", code: "SERVER_ERROR" };
+  }
+}
+
+/**
+ * 8. Dapatkan Senarai Semua Pengguna untuk Halaman Admin (getUsersList)
+ */
+export async function getUsersList() {
+  try {
+    const supabase = createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+
+    if (!user) return [];
+
+    const { data: caller } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", user.id)
+      .single();
+
+    if (caller?.role !== "admin" && caller?.role !== "it_admin") {
+      return [];
+    }
+
+    const { data: users, error } = await supabase
+      .from("profiles")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      console.error("Ralat mengambil senarai pengguna:", error);
+      return [];
+    }
+
+    return users || [];
+  } catch {
+    return [];
+  }
+}

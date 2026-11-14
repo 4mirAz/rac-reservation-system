@@ -1,0 +1,150 @@
+"use client";
+
+import React, { useState, useEffect } from "react";
+import Link from "next/link";
+import { format } from "date-fns";
+import { ms as msLocale, enUS } from "date-fns/locale";
+import { useI18n } from "@/components/providers/i18n-provider";
+import { listNotifications, markNotificationRead, markAllNotificationsRead } from "@/actions/notifications";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Bell, CheckCheck, Clock, ArrowRight, Loader2 } from "lucide-react";
+
+export default function NotificationsPage() {
+  const { t, locale } = useI18n();
+  const dateLocale = locale === "ms" ? msLocale : enUS;
+
+  const [notifs, setNotifs] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const fetchNotifs = async () => {
+    setLoading(true);
+    const data = await listNotifications();
+    setNotifs(data);
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    fetchNotifs();
+  }, []);
+
+  const handleMarkAll = async () => {
+    await markAllNotificationsRead();
+    await fetchNotifs();
+  };
+
+  const handleMarkOne = async (id: string) => {
+    await markNotificationRead(id);
+    await fetchNotifs();
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-[#111827] dark:text-[#F2F4F8] flex items-center gap-2">
+            <Bell className="h-5 w-5 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+            {t("nav.notifications")}
+          </h1>
+          <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+            Makluman status permohonan, kelulusan, dan pelepasan slot sumber RAC.
+          </p>
+        </div>
+
+        {notifs.some((n) => !n.is_read) && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleMarkAll}
+            className="text-xs h-8"
+          >
+            <CheckCheck className="mr-1.5 h-3.5 w-3.5" />
+            Tandakan Semua Dibaca
+          </Button>
+        )}
+      </div>
+
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Peti Pemberitahuan</CardTitle>
+          <CardDescription className="text-xs">
+            Jumlah notifikasi: {notifs.length}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <div className="flex h-40 items-center justify-center">
+              <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C] dark:text-[#3B5BDB]" />
+              <span className="ml-2 text-sm text-[#5B6472] dark:text-[#9AA3B2]">{t("common.loading")}</span>
+            </div>
+          ) : notifs.length === 0 ? (
+            <div className="p-8 text-center text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+              Tiada notifikasi baru.
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {notifs.map((n) => {
+                const date = new Date(n.created_at);
+                return (
+                  <div
+                    key={n.id}
+                    className={`flex flex-col gap-2 rounded-lg border p-3.5 text-xs transition-colors sm:flex-row sm:items-center sm:justify-between ${
+                      !n.is_read
+                        ? "border-[#1B3A8C]/30 bg-blue-50/50 dark:border-[#3B5BDB]/40 dark:bg-blue-950/20"
+                        : "border-[#E2E5EC] bg-white dark:border-[#2A2F45] dark:bg-[#1A1E2E]"
+                    }`}
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-[#111827] dark:text-[#F2F4F8]">
+                          {n.title}
+                        </span>
+                        {!n.is_read && (
+                          <span className="h-2 w-2 rounded-full bg-[#F5A800]" />
+                        )}
+                      </div>
+                      <p className="text-[#5B6472] dark:text-[#9AA3B2]">
+                        {n.body}
+                      </p>
+                      <p className="text-[10px] text-[#5B6472] dark:text-[#9AA3B2]">
+                        {format(date, "d MMM yyyy, HH:mm", { locale: dateLocale })}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      {n.booking_id && (
+                        <Link href={`/bookings/${n.booking_id}`}>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleMarkOne(n.id)}
+                            className="h-7 text-xs text-[#1B3A8C] dark:text-[#3B5BDB]"
+                          >
+                            Lihat Tempahan
+                            <ArrowRight className="ml-1 h-3 w-3" />
+                          </Button>
+                        </Link>
+                      )}
+                      {!n.is_read && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleMarkOne(n.id)}
+                          className="h-7 text-[11px]"
+                        >
+                          Tanda Dibaca
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

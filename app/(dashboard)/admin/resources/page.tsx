@@ -1,0 +1,400 @@
+"use client";
+
+import React, { useState, useEffect } from "react";
+import { useI18n } from "@/components/providers/i18n-provider";
+import { listResources, createResource, updateResource, deleteResource, type ResourceInput } from "@/actions/resources";
+import { createClient } from "@/lib/supabase/client";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Settings2, Plus, Edit2, Trash2, CheckCircle2, AlertCircle, Loader2, X } from "lucide-react";
+
+export default function AdminResourcesPage() {
+  const { t } = useI18n();
+  const [resources, setResources] = useState<any[]>([]);
+  const [userRole, setUserRole] = useState<string>("staff");
+  const [loading, setLoading] = useState(true);
+
+  // Modal dialog states
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+
+  // Form states
+  const [name, setName] = useState("");
+  const [type, setType] = useState<"meeting_room" | "equipment">("meeting_room");
+  const [capacity, setCapacity] = useState<number>(10);
+  const [totalQuantity, setTotalQuantity] = useState<number>(1);
+  const [location, setLocation] = useState("");
+  const [facilities, setFacilities] = useState("");
+  const [status, setStatus] = useState<"active" | "maintenance" | "damaged" | "inactive">("active");
+
+  const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const fetchResources = async () => {
+    setLoading(true);
+    const data = await listResources();
+    setResources(data);
+
+    const supabase = createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      const { data: p } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+      if (p?.role) {
+        setUserRole(p.role);
+        // Default jenis borang ikut peranan
+        if (p.role === "it_admin") setType("equipment");
+      }
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    fetchResources();
+  }, []);
+
+  const handleOpenAdd = () => {
+    setEditingId(null);
+    setName("");
+    setType(userRole === "it_admin" ? "equipment" : "meeting_room");
+    setCapacity(10);
+    setTotalQuantity(1);
+    setLocation("");
+    setFacilities("");
+    setStatus("active");
+    setIsModalOpen(true);
+    setFeedback(null);
+  };
+
+  const handleOpenEdit = (r: any) => {
+    setEditingId(r.id);
+    setName(r.name);
+    setType(r.type);
+    setCapacity(r.capacity || 1);
+    setTotalQuantity(r.total_quantity || 1);
+    setLocation(r.location || "");
+    setFacilities(r.facilities || "");
+    setStatus(r.status || "active");
+    setIsModalOpen(true);
+    setFeedback(null);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setFeedback(null);
+
+    const payload: ResourceInput = {
+      name,
+      type,
+      capacity: type === "meeting_room" ? Number(capacity) : null,
+      total_quantity: type === "equipment" ? Number(totalQuantity) : 1,
+      location,
+      facilities,
+      status,
+    };
+
+    let res;
+    if (editingId) {
+      res = await updateResource(editingId, payload);
+    } else {
+      res = await createResource(payload);
+    }
+
+    if (res.success) {
+      setFeedback({ type: "success", message: editingId ? "Sumber berjaya dikemaskini!" : "Sumber berjaya ditambah!" });
+      setIsModalOpen(false);
+      await fetchResources();
+    } else {
+      setFeedback({ type: "error", message: res.error || "Ralat memproses sumber." });
+    }
+    setSubmitting(false);
+  };
+
+  const handleDelete = async (id: string) => {
+    if (!confirm(t("resource.deleteConfirm"))) return;
+    setFeedback(null);
+    const res = await deleteResource(id);
+    if (res.success) {
+      setFeedback({ type: "success", message: "Sumber telah dinyahaktifkan." });
+      await fetchResources();
+    } else {
+      setFeedback({ type: "error", message: res.error || "Gagal memadam sumber." });
+    }
+  };
+
+  // Tapis senarai sumber mengikut hak peranan:
+  // Admin RAC urus bilik mesyuarat, IT Admin urus peralatan IT
+  const displayedResources = resources.filter((r) => {
+    if (userRole === "admin") return r.type === "meeting_room";
+    if (userRole === "it_admin") return r.type === "equipment";
+    return true;
+  });
+
+  return (
+    <div className="space-y-6">
+      {/* Header Halaman */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-[#111827] dark:text-[#F2F4F8] flex items-center gap-2">
+            <Settings2 className="h-5 w-5 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+            {t("nav.adminResources")}
+          </h1>
+          <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+            {userRole === "admin"
+              ? "Pengurusan 10 Bilik Mesyuarat RAC (Kapasiti, Aras, Kemudahan)"
+              : "Pengurusan Peralatan IT RAC (Kuantiti, Status, Penyelenggaraan)"}
+          </p>
+        </div>
+
+        <Button onClick={handleOpenAdd} className="bg-[#1B3A8C] hover:bg-[#142A66] text-white text-xs h-9">
+          <Plus className="mr-1.5 h-4 w-4" />
+          {userRole === "admin" ? t("resource.addRoom") : t("resource.addEquipment")}
+        </Button>
+      </div>
+
+      {feedback && (
+        <div
+          className={`flex items-center gap-2 rounded-md border p-3 text-xs ${
+            feedback.type === "success"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
+              : "border-red-200 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+          }`}
+        >
+          {feedback.type === "success" ? (
+            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+          ) : (
+            <AlertCircle className="h-4 w-4 text-red-600 dark:text-red-400" />
+          )}
+          <span>{feedback.message}</span>
+        </div>
+      )}
+
+      {/* Jadual Pengurusan Sumber (Table, bukan grid kad - selaras DESIGN_SYSTEM.md) */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">
+            Senarai Sumber {userRole === "admin" ? "Bilik Mesyuarat" : "Peralatan IT"}
+          </CardTitle>
+          <CardDescription className="text-xs">
+            Jumlah rekod: {displayedResources.length}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="p-0">
+          {loading ? (
+            <div className="flex h-40 items-center justify-center">
+              <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C] dark:text-[#3B5BDB]" />
+              <span className="ml-2 text-sm text-[#5B6472] dark:text-[#9AA3B2]">{t("common.loading")}</span>
+            </div>
+          ) : displayedResources.length === 0 ? (
+            <div className="p-6 text-center text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+              Tiada sumber didaftarkan.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-y border-[#E2E5EC] bg-[#F4F5F7] font-semibold text-[#5B6472] dark:border-[#2A2F45] dark:bg-[#24293D] dark:text-[#9AA3B2]">
+                  <tr>
+                    <th className="px-4 py-3">Nama Sumber</th>
+                    <th className="px-4 py-3">Jenis</th>
+                    <th className="px-4 py-3">Kapasiti / Unit</th>
+                    <th className="px-4 py-3">Lokasi</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Tindakan</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E5EC] dark:divide-[#2A2F45]">
+                  {displayedResources.map((r) => (
+                    <tr key={r.id} className="hover:bg-[#F4F5F7]/50 dark:hover:bg-[#24293D]/30">
+                      <td className="px-4 py-3 font-semibold text-[#111827] dark:text-[#F2F4F8]">
+                        {r.name}
+                      </td>
+                      <td className="px-4 py-3 text-[#5B6472] dark:text-[#9AA3B2]">
+                        {r.type === "meeting_room" ? t("resource.meetingRooms") : t("resource.equipments")}
+                      </td>
+                      <td className="px-4 py-3 text-[#111827] dark:text-[#F2F4F8]">
+                        {r.type === "meeting_room" ? `${r.capacity} pax` : `${r.total_quantity} unit`}
+                      </td>
+                      <td className="px-4 py-3 text-[#5B6472] dark:text-[#9AA3B2]">
+                        {r.location || "-"}
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge
+                          variant={
+                            r.status === "active"
+                              ? "approved"
+                              : r.status === "maintenance"
+                              ? "pending"
+                              : "rejected"
+                          }
+                          className="text-[10px]"
+                        >
+                          {r.status === "active"
+                            ? t("resource.activeStatus")
+                            : r.status === "maintenance"
+                            ? t("resource.maintenanceStatus")
+                            : t("resource.damagedStatus")}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => handleOpenEdit(r)}
+                            className="h-7 w-7 text-[#1B3A8C] dark:text-[#3B5BDB]"
+                          >
+                            <Edit2 className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => handleDelete(r.id)}
+                            className="h-7 w-7 text-red-600 hover:text-red-700"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Modal Borang Tambah / Edit Sumber */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-lg border border-[#E2E5EC] bg-white p-5 shadow-xl dark:border-[#2A2F45] dark:bg-[#1A1E2E]">
+            <div className="flex items-center justify-between pb-3 border-b border-[#E2E5EC] dark:border-[#2A2F45]">
+              <h3 className="text-sm font-bold text-[#111827] dark:text-[#F2F4F8]">
+                {editingId ? t("resource.editResource") : userRole === "admin" ? t("resource.addRoom") : t("resource.addEquipment")}
+              </h3>
+              <Button variant="ghost" size="icon" onClick={() => setIsModalOpen(false)} className="h-7 w-7">
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+
+            <form onSubmit={handleSubmit} className="space-y-3.5 pt-4 text-xs">
+              <div className="space-y-1">
+                <Label htmlFor="res-name" className="text-xs">
+                  {type === "meeting_room" ? t("resource.roomName") : t("resource.equipmentName")} *
+                </Label>
+                <Input
+                  id="res-name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                  className="text-xs"
+                />
+              </div>
+
+              {type === "meeting_room" ? (
+                <div className="space-y-1">
+                  <Label htmlFor="res-cap" className="text-xs">
+                    {t("resource.roomCapacity")} (Orang) *
+                  </Label>
+                  <Input
+                    id="res-cap"
+                    type="number"
+                    min={1}
+                    value={capacity}
+                    onChange={(e) => setCapacity(Number(e.target.value))}
+                    required
+                    className="text-xs"
+                  />
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  <Label htmlFor="res-qty" className="text-xs">
+                    {t("resource.totalUnits")} *
+                  </Label>
+                  <Input
+                    id="res-qty"
+                    type="number"
+                    min={1}
+                    value={totalQuantity}
+                    onChange={(e) => setTotalQuantity(Number(e.target.value))}
+                    required
+                    className="text-xs"
+                  />
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <Label htmlFor="res-loc" className="text-xs">
+                  {t("common.location")}
+                </Label>
+                <Input
+                  id="res-loc"
+                  placeholder="Contoh: Aras 2, Sayap Barat"
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  className="text-xs"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor="res-fac" className="text-xs">
+                  {t("common.facilities")} / Spesifikasi
+                </Label>
+                <Input
+                  id="res-fac"
+                  placeholder="Contoh: Whiteboard, Smart TV, Polycom"
+                  value={facilities}
+                  onChange={(e) => setFacilities(e.target.value)}
+                  className="text-xs"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label className="text-xs">{t("common.status")}</Label>
+                <select
+                  value={status}
+                  onChange={(e: any) => setStatus(e.target.value)}
+                  className="w-full rounded-md border border-[#E2E5EC] bg-white p-2 text-xs text-[#111827] dark:border-[#2A2F45] dark:bg-[#1A1E2E] dark:text-[#F2F4F8]"
+                >
+                  <option value="active">{t("resource.activeStatus")}</option>
+                  <option value="maintenance">{t("resource.maintenanceStatus")}</option>
+                  <option value="damaged">{t("resource.damagedStatus")}</option>
+                  <option value="inactive">{t("resource.inactiveStatus")}</option>
+                </select>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E5EC] dark:border-[#2A2F45]">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsModalOpen(false)}
+                >
+                  {t("common.cancel")}
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={submitting}
+                  className="bg-[#1B3A8C] hover:bg-[#142A66] text-white"
+                >
+                  {submitting ? (
+                    <>
+                      <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                      {t("common.loading")}
+                    </>
+                  ) : (
+                    t("common.save")
+                  )}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

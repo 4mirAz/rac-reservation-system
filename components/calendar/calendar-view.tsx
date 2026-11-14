@@ -1,0 +1,405 @@
+"use client";
+
+import React, { useState, useEffect } from "react";
+import {
+  format,
+  startOfWeek,
+  endOfWeek,
+  startOfMonth,
+  endOfMonth,
+  eachDayOfInterval,
+  isSameMonth,
+  addDays,
+  addWeeks,
+  subWeeks,
+  addMonths,
+  subMonths,
+  isSameDay,
+  isToday,
+} from "date-fns";
+import { ms as msLocale, enUS } from "date-fns/locale";
+import { useI18n } from "@/components/providers/i18n-provider";
+import { getCalendarWeek } from "@/actions/resources";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Clock, Plus, Loader2 } from "lucide-react";
+
+interface CalendarViewProps {
+  resources: any[];
+  userRole?: string;
+  onSlotClick: (date: Date, hour: number, minute: number, resourceId?: string) => void;
+  onBusyClick?: (booking: any) => void;
+}
+
+export function CalendarView({
+  resources,
+  userRole = "staff",
+  onSlotClick,
+  onBusyClick,
+}: CalendarViewProps) {
+  const { t, locale } = useI18n();
+  const dateLocale = locale === "ms" ? msLocale : enUS;
+
+  // View state: 'week' | 'day' | 'month' (Mobile auto default to 'day')
+  const [view, setView] = useState<"week" | "day" | "month">("week");
+  const [currentDate, setCurrentDate] = useState<Date>(new Date());
+  const [selectedResource, setSelectedResource] = useState<string>("all");
+  const [events, setEvents] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  // Auto switch to Day view on mobile screen width
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
+      setView("day");
+    }
+  }, []);
+
+  // Fetch calendar events whenever date, view, or resource filter changes
+  useEffect(() => {
+    async function fetchCalendar() {
+      setLoading(true);
+      let start: Date;
+      let end: Date;
+
+      if (view === "month") {
+        start = startOfWeek(startOfMonth(currentDate), { weekStartsOn: 1 });
+        end = endOfWeek(endOfMonth(currentDate), { weekStartsOn: 1 });
+      } else {
+        start = startOfWeek(currentDate, { weekStartsOn: 1 });
+        end = endOfWeek(currentDate, { weekStartsOn: 1 });
+      }
+
+      const data = await getCalendarWeek(
+        start.toISOString(),
+        end.toISOString(),
+        selectedResource
+      );
+      setEvents(data);
+      setLoading(false);
+    }
+    fetchCalendar();
+  }, [currentDate, selectedResource, view]);
+
+  // Navigation handlers
+  const handlePrev = () => {
+    if (view === "month") setCurrentDate((d) => subMonths(d, 1));
+    else if (view === "week") setCurrentDate((d) => subWeeks(d, 1));
+    else setCurrentDate((d) => addDays(d, -1));
+  };
+
+  const handleNext = () => {
+    if (view === "month") setCurrentDate((d) => addMonths(d, 1));
+    else if (view === "week") setCurrentDate((d) => addWeeks(d, 1));
+    else setCurrentDate((d) => addDays(d, 1));
+  };
+
+  const handleToday = () => {
+    setCurrentDate(new Date());
+  };
+
+  // 08:00 hingga 18:00 (10 jam operasi RAC)
+  const hours = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+  const weekStart = startOfWeek(currentDate, { weekStartsOn: 1 });
+  const weekDays = Array.from({ length: 5 }, (_, i) => addDays(weekStart, i)); // Isnin - Jumaat
+
+  // Hari dalam bulan untuk paparan Month View
+  const monthStart = startOfMonth(currentDate);
+  const monthEnd = endOfMonth(currentDate);
+  const monthCalendarStart = startOfWeek(monthStart, { weekStartsOn: 1 });
+  const monthCalendarEnd = endOfWeek(monthEnd, { weekStartsOn: 1 });
+  const monthDays = eachDayOfInterval({ start: monthCalendarStart, end: monthCalendarEnd });
+
+  // Dapatkan ringkasan event untuk hari tertentu dalam Month View
+  const getEventsForDay = (day: Date) => {
+    return events.filter((ev) => {
+      const start = new Date(ev.startAt);
+      return isSameDay(start, day);
+    });
+  };
+
+  // Semak sama ada slot bertembung dengan sebarang tempahan aktif
+  const getEventForSlot = (day: Date, hour: number) => {
+    return events.find((ev) => {
+      const start = new Date(ev.startAt);
+      const end = new Date(ev.endAt);
+      if (!isSameDay(start, day)) return false;
+
+      const slotStart = new Date(day);
+      slotStart.setHours(hour, 0, 0, 0);
+      const slotEnd = new Date(day);
+      slotEnd.setHours(hour + 1, 0, 0, 0);
+
+      return start < slotEnd && end > slotStart;
+    });
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Bar Kawalan Atas: Navigasi Tarikh, Pilihan View, & Filter Sumber */}
+      <div className="flex flex-col gap-3 rounded-lg border border-[#E2E5EC] bg-white p-3 dark:border-[#2A2F45] dark:bg-[#1A1E2E] sm:flex-row sm:items-center sm:justify-between">
+        {/* Butang Navigasi Tarikh */}
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <Button variant="outline" size="sm" onClick={handleToday} className="h-8 text-xs font-semibold px-2.5">
+            {t("calendar.today")}
+          </Button>
+          <div className="flex items-center">
+            <Button variant="ghost" size="icon" onClick={handlePrev} className="h-8 w-8">
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+            <Button variant="ghost" size="icon" onClick={handleNext} className="h-8 w-8">
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+          </div>
+          <span className="text-xs font-bold text-[#111827] dark:text-[#F2F4F8] ml-1">
+            {format(currentDate, "MMMM yyyy", { locale: dateLocale })}
+          </span>
+          {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#1B3A8C] ml-2" />}
+        </div>
+
+        {/* Pemilihan Sumber & View Toggle */}
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={selectedResource}
+            onChange={(e) => setSelectedResource(e.target.value)}
+            className="h-8 max-w-[200px] truncate rounded-md border border-[#E2E5EC] bg-white px-2 text-xs text-[#111827] focus:outline-none focus:ring-1 focus:ring-[#1B3A8C] dark:border-[#2A2F45] dark:bg-[#1A1E2E] dark:text-[#F2F4F8]"
+          >
+            <option value="all">{t("calendar.allRooms")}</option>
+            {resources.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name} ({r.type === "meeting_room" ? `${r.capacity} pax` : `${r.total_quantity} unit`})
+              </option>
+            ))}
+          </select>
+
+          <div className="flex rounded-md border border-[#E2E5EC] bg-[#F4F5F7] p-0.5 dark:border-[#2A2F45] dark:bg-[#24293D]">
+            <Button
+              type="button"
+              size="sm"
+              variant={view === "week" ? "default" : "ghost"}
+              onClick={() => setView("week")}
+              className={`h-7 px-2.5 text-xs font-medium ${
+                view === "week" ? "bg-[#1B3A8C] text-white" : ""
+              }`}
+            >
+              {t("calendar.weekView")}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={view === "day" ? "default" : "ghost"}
+              onClick={() => setView("day")}
+              className={`h-7 px-2.5 text-xs font-medium ${
+                view === "day" ? "bg-[#1B3A8C] text-white" : ""
+              }`}
+            >
+              {t("calendar.dayView")}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={view === "month" ? "default" : "ghost"}
+              onClick={() => setView("month")}
+              className={`h-7 px-2.5 text-xs font-medium ${
+                view === "month" ? "bg-[#1B3A8C] text-white" : ""
+              }`}
+            >
+              {t("calendar.monthView")}
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {/* Paparan Kalendar (Mingguan / Harian / Bulanan) */}
+      {view === "month" ? (
+        <div className="overflow-x-auto rounded-lg border border-[#E2E5EC] bg-white shadow-sm dark:border-[#2A2F45] dark:bg-[#1A1E2E]">
+          <div className="min-w-[700px]">
+            {/* Header 7 Hari */}
+            <div className="grid grid-cols-7 border-b border-[#E2E5EC] bg-[#F4F5F7] text-center text-xs font-semibold text-[#111827] dark:border-[#2A2F45] dark:bg-[#24293D] dark:text-[#F2F4F8]">
+              {["Isnin", "Selasa", "Rabu", "Khamis", "Jumaat", "Sabtu", "Ahad"].map((dayName, idx) => (
+                <div key={idx} className="p-2.5 border-r border-[#E2E5EC] last:border-r-0 dark:border-[#2A2F45]">
+                  {dayName}
+                </div>
+              ))}
+            </div>
+
+            {/* Grid Hari dalam Bulan */}
+            <div className="grid grid-cols-7 divide-x divide-y divide-[#E2E5EC] dark:divide-[#2A2F45]">
+              {monthDays.map((day, dIdx) => {
+                const dayEvents = getEventsForDay(day);
+                const isCurrentMonth = isSameMonth(day, currentDate);
+                const today = isToday(day);
+
+                return (
+                  <div
+                    key={dIdx}
+                    onClick={() => {
+                      setCurrentDate(day);
+                      setView("day");
+                    }}
+                    className={`min-h-[105px] p-2 cursor-pointer transition-colors hover:bg-[#F4F5F7]/80 dark:hover:bg-[#24293D]/50 ${
+                      !isCurrentMonth ? "opacity-35 bg-gray-50/50 dark:bg-black/20" : ""
+                    } ${today ? "bg-blue-50/40 dark:bg-blue-950/25" : ""}`}
+                  >
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span
+                        className={`text-xs font-semibold inline-flex h-6 w-6 items-center justify-center rounded-full ${
+                          today
+                            ? "bg-[#1B3A8C] text-white dark:bg-[#3B5BDB]"
+                            : "text-[#111827] dark:text-[#F2F4F8]"
+                        }`}
+                      >
+                        {format(day, "d")}
+                      </span>
+                      {dayEvents.length > 0 && (
+                        <Badge
+                          variant="secondary"
+                          className="text-[9px] px-1 py-0 h-4 font-normal text-[#5B6472] dark:text-[#9AA3B2]"
+                        >
+                          {dayEvents.length} tempahan
+                        </Badge>
+                      )}
+                    </div>
+
+                    {/* Ringkasan Dot / Badge untuk Tempahan Hari Ini */}
+                    <div className="space-y-1">
+                      {dayEvents.slice(0, 2).map((ev, evIdx) => (
+                        <div
+                          key={evIdx}
+                          className={`truncate rounded px-1 py-0.5 text-[10px] ${
+                            ev.isOwner
+                              ? "bg-blue-100 text-[#1B3A8C] font-semibold dark:bg-blue-900/60 dark:text-blue-200"
+                              : "bg-gray-100 text-[#5B6472] dark:bg-gray-800 dark:text-gray-300"
+                          }`}
+                        >
+                          <span className="font-mono text-[9px]">{format(new Date(ev.startAt), "HH:mm")}</span>{" "}
+                          <span>
+                            {ev.isOwner
+                              ? `★ ${ev.title}`
+                              : userRole === "admin" || userRole === "it_admin"
+                              ? ev.resourceName
+                              : t("common.busy")}
+                          </span>
+                        </div>
+                      ))}
+                      {dayEvents.length > 2 && (
+                        <div className="text-[9px] text-[#5B6472] dark:text-[#9AA3B2] pl-1 font-medium">
+                          +{dayEvents.length - 2} lagi...
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="overflow-x-auto rounded-lg border border-[#E2E5EC] bg-white shadow-sm dark:border-[#2A2F45] dark:bg-[#1A1E2E]">
+          <table className={`w-full border-collapse text-xs ${view === "week" ? "min-w-[680px]" : "min-w-full"}`}>
+            <thead>
+              <tr className="border-b border-[#E2E5EC] bg-[#F4F5F7] dark:border-[#2A2F45] dark:bg-[#24293D]">
+                <th className="w-16 border-r border-[#E2E5EC] p-2.5 text-center font-semibold text-[#5B6472] dark:border-[#2A2F45] dark:text-[#9AA3B2]">
+                  {t("calendar.timeSlot")}
+                </th>
+                {view === "week"
+                  ? weekDays.map((day, idx) => (
+                      <th
+                        key={idx}
+                        className="border-r border-[#E2E5EC] p-2.5 text-center font-semibold text-[#111827] dark:border-[#2A2F45] dark:text-[#F2F4F8]"
+                      >
+                        <div>{format(day, "EEEE", { locale: dateLocale })}</div>
+                        <div className="text-[11px] font-normal text-[#5B6472] dark:text-[#9AA3B2]">
+                          {format(day, "d MMM")}
+                        </div>
+                      </th>
+                    ))
+                  : (
+                      <th className="p-2.5 text-center font-semibold text-[#111827] dark:text-[#F2F4F8]">
+                        <div>{format(currentDate, "EEEE, d MMMM yyyy", { locale: dateLocale })}</div>
+                      </th>
+                    )}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E2E5EC] dark:divide-[#2A2F45]">
+              {hours.map((hour) => {
+                const timeLabel = `${hour.toString().padStart(2, "0")}:00`;
+                return (
+                  <tr key={hour} className="h-14">
+                    {/* Kolum Label Masa */}
+                    <td className="border-r border-[#E2E5EC] p-2 text-center font-mono text-[11px] font-medium text-[#5B6472] dark:border-[#2A2F45] dark:text-[#9AA3B2]">
+                      {timeLabel}
+                    </td>
+
+                    {/* Kolum Slot Mengikut Hari */}
+                    {(view === "week" ? weekDays : [currentDate]).map((day, dIdx) => {
+                      const event = getEventForSlot(day, hour);
+
+                      if (event) {
+                        return (
+                          <td
+                            key={dIdx}
+                            onClick={() => onBusyClick && onBusyClick(event)}
+                            className={`cursor-pointer border-r border-[#E2E5EC] p-1.5 transition-colors dark:border-[#2A2F45] ${
+                              event.isOwner
+                                ? "bg-blue-50/80 hover:bg-blue-100/90 dark:bg-blue-950/40"
+                                : "bg-[#F3F4F6] hover:bg-gray-200/80 dark:bg-[#24293D] dark:hover:bg-[#2A2F45]"
+                            }`}
+                          >
+                            <div
+                              className={`h-full rounded border p-1 text-[11px] ${
+                                event.isOwner
+                                  ? "border-[#1B3A8C] text-[#1B3A8C] dark:border-[#3B5BDB] dark:text-[#3B5BDB]"
+                                  : "border-gray-300 text-[#5B6472] dark:border-gray-700 dark:text-[#9AA3B2]"
+                              }`}
+                            >
+                              <div className="flex items-center justify-between">
+                                <span className="font-bold truncate">
+                                  {event.isOwner
+                                    ? `★ ${event.title}`
+                                    : userRole === "admin" || userRole === "it_admin"
+                                    ? event.title
+                                    : t("common.busy")}
+                                </span>
+                                <Badge
+                                  variant={event.status === "approved" ? "approved" : "pending"}
+                                  className="text-[9px] py-0 px-1"
+                                >
+                                  {t(`statuses.${event.status}`)}
+                                </Badge>
+                              </div>
+                              <div className="mt-0.5 truncate text-[10px] text-[#5B6472] dark:text-[#9AA3B2]">
+                                {event.resourceName}
+                                {event.bookerName ? ` • ${event.bookerName}` : ""}
+                              </div>
+                            </div>
+                          </td>
+                        );
+                      }
+
+                      return (
+                        <td
+                          key={dIdx}
+                          onClick={() =>
+                            onSlotClick(day, hour, 0, selectedResource !== "all" ? selectedResource : undefined)
+                          }
+                          className="group cursor-pointer border-r border-[#E2E5EC] p-1 hover:bg-[#F4F5F7]/80 dark:border-[#2A2F45] dark:hover:bg-[#24293D]/50"
+                        >
+                          <div className="flex h-full items-center justify-center rounded border border-dashed border-transparent group-hover:border-[#1B3A8C]/40 group-hover:bg-white dark:group-hover:bg-[#1A1E2E]">
+                            <span className="hidden text-[10px] text-[#1B3A8C] font-medium group-hover:flex items-center gap-1 dark:text-[#3B5BDB]">
+                              <Plus className="h-3 w-3" />
+                              {t("common.free")}
+                            </span>
+                          </div>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,79 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%; /* #FFFFFF */
+    --foreground: 222 47% 11%; /* #111827 */
+
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 11%;
+
+    --primary: 223 68% 33%; /* #1B3A8C - Biru RAC */
+    --primary-foreground: 0 0% 100%;
+    --primary-hover: 224 67% 24%; /* #142A66 */
+
+    --secondary: 220 14% 96%; /* #F4F5F7 */
+    --secondary-foreground: 222 47% 11%;
+
+    --muted: 220 14% 96%;
+    --muted-foreground: 218 11% 40%; /* #5B6472 */
+
+    --accent: 41 100% 48%; /* #F5A800 - Kuning RAC */
+    --accent-foreground: 222 47% 11%;
+
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 98%;
+
+    --border: 220 14% 90%; /* #E2E5EC */
+    --input: 220 14% 90%;
+    --ring: 223 68% 33%;
+
+    --radius: 0.5rem;
+  }
+
+  .dark {
+    --background: 231 36% 9%; /* #0F1220 */
+    --foreground: 220 20% 96%; /* #F2F4F8 */
+
+    --card: 229 28% 14%; /* #1A1E2E */
+    --card-foreground: 220 20% 96%;
+
+    --popover: 229 28% 14%;
+    --popover-foreground: 220 20% 96%;
+
+    --primary: 228 68% 55%; /* #3B5BDB - Biru RAC Dark */
+    --primary-foreground: 0 0% 100%;
+    --primary-hover: 228 68% 48%;
+
+    --secondary: 229 24% 20%;
+    --secondary-foreground: 220 20% 96%;
+
+    --muted: 229 24% 18%;
+    --muted-foreground: 219 14% 65%; /* #9AA3B2 */
+
+    --accent: 43 100% 60%; /* #FFC531 - Kuning RAC Dark */
+    --accent-foreground: 231 36% 9%;
+
+    --destructive: 0 62% 30%;
+    --destructive-foreground: 0 0% 98%;
+
+    --border: 229 24% 22%; /* #2A2F45 */
+    --input: 229 24% 22%;
+    --ring: 228 68% 55%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "rlig" 1, "calt" 1;
+  }
+}
