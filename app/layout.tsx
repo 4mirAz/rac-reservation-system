@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import { ThemeProvider } from "@/components/providers/theme-provider";
 import { I18nProvider } from "@/components/providers/i18n-provider";
 import { cookies } from "next/headers";
 import type { Locale } from "@/lib/i18n";
@@ -22,12 +21,10 @@ export default function RootLayout({
 
   return (
     <html lang={initialLocale} suppressHydrationWarning>
-      <body className="min-h-screen bg-white font-sans text-[#111827] antialiased dark:bg-[#0F1220] dark:text-[#F2F4F8]">
-        <ThemeProvider defaultTheme="light">
-          <I18nProvider initialLocale={initialLocale}>
-            {children}
-          </I18nProvider>
-        </ThemeProvider>
+      <body className="min-h-screen bg-[#F4F5F7] font-sans text-[#111827] antialiased">
+        <I18nProvider initialLocale={initialLocale}>
+          {children}
+        </I18nProvider>
       </body>
     </html>
   );

@@ -2,10 +2,12 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { ms as msLocale, enUS } from "date-fns/locale";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { getMyBookings, cancelBooking } from "@/actions/bookings";
+import { createClient } from "@/lib/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -14,6 +16,7 @@ import { BookmarkCheck, Search, Calendar, Clock, DoorOpen, Laptop, ArrowRight, X
 
 export default function BookingsPage() {
   const { t, locale } = useI18n();
+  const router = useRouter();
   const dateLocale = locale === "ms" ? msLocale : enUS;
 
   const [bookings, setBookings] = useState<any[]>([]);
@@ -34,7 +37,19 @@ export default function BookingsPage() {
   };
 
   useEffect(() => {
-    fetchBookings();
+    async function checkRole() {
+      const supabase = createClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+        if (profile?.role === "admin" || profile?.role === "it_admin") {
+          router.replace("/admin/approvals");
+          return;
+        }
+      }
+      fetchBookings();
+    }
+    checkRole();
   }, [statusFilter]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -66,11 +81,11 @@ export default function BookingsPage() {
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-[#111827] dark:text-[#F2F4F8] flex items-center gap-2">
-            <BookmarkCheck className="h-5 w-5 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+          <h1 className="text-xl font-bold tracking-tight text-[#111827] flex items-center gap-2">
+            <BookmarkCheck className="h-5 w-5 text-[#1B3A8C]" />
             {t("nav.myBookings")}
           </h1>
-          <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+          <p className="text-xs text-[#5B6472]">
             Senarai dan status tempahan bilik mesyuarat dan peralatan IT anda.
           </p>
         </div>
@@ -86,23 +101,23 @@ export default function BookingsPage() {
         <div
           className={`flex items-center gap-2 rounded-md border p-3 text-xs ${
             feedback.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
-              : "border-red-200 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-red-200 bg-red-50 text-red-800"
           }`}
         >
           {feedback.type === "success" ? (
-            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
           ) : (
-            <AlertCircle className="h-4 w-4 text-red-600 dark:text-red-400" />
+            <AlertCircle className="h-4 w-4 text-red-600" />
           )}
           <span>{feedback.message}</span>
         </div>
       )}
 
       {/* Filter & Carian */}
-      <div className="flex flex-col gap-3 rounded-lg border border-[#E2E5EC] bg-white p-3.5 dark:border-[#2A2F45] dark:bg-[#1A1E2E] sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-lg border border-[#E2E5EC] bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between">
         <form onSubmit={handleSearchSubmit} className="relative flex-1">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472] dark:text-[#9AA3B2]" />
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472]" />
           <Input
             placeholder="Cari tajuk atau no rujukan RAC-..."
             value={search}
@@ -115,7 +130,7 @@ export default function BookingsPage() {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-9 rounded-md border border-[#E2E5EC] bg-white px-2.5 text-xs text-[#111827] focus:outline-none focus:ring-1 focus:ring-[#1B3A8C] dark:border-[#2A2F45] dark:bg-[#1A1E2E] dark:text-[#F2F4F8]"
+            className="h-9 rounded-md border border-[#E2E5EC] bg-white px-2.5 text-xs text-[#111827] focus:outline-none focus:ring-1 focus:ring-[#1B3A8C]"
           >
             <option value="all">Semua Status</option>
             <option value="pending">{t("statuses.pending")}</option>
@@ -131,17 +146,17 @@ export default function BookingsPage() {
       {/* Senarai Tempahan Saya */}
       {loading ? (
         <div className="flex h-56 items-center justify-center">
-          <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C] dark:text-[#3B5BDB]" />
-          <span className="ml-2 text-sm text-[#5B6472] dark:text-[#9AA3B2]">{t("common.loading")}</span>
+          <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C]" />
+          <span className="ml-2 text-sm text-[#5B6472]">{t("common.loading")}</span>
         </div>
       ) : bookings.length === 0 ? (
         <Card>
           <CardContent className="flex h-56 flex-col items-center justify-center text-center p-8">
-            <BookmarkCheck className="h-10 w-10 text-[#5B6472] dark:text-[#9AA3B2] mb-2" />
-            <p className="font-semibold text-sm text-[#111827] dark:text-[#F2F4F8]">
+            <BookmarkCheck className="h-10 w-10 text-[#5B6472] mb-2" />
+            <p className="font-semibold text-sm text-[#111827]">
               Tiada Rekod Tempahan
             </p>
-            <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2] mt-1 max-w-sm">
+            <p className="text-xs text-[#5B6472] mt-1 max-w-sm">
               Anda belum mempunyai sebarang permohonan tempahan aktif. Buka Kalendar untuk membuat tempahan bilik mesyuarat atau peralatan.
             </p>
             <Link href="/calendar" className="mt-4">
@@ -164,17 +179,17 @@ export default function BookingsPage() {
                     {/* Maklumat Utama */}
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-xs font-bold text-[#1B3A8C] dark:text-[#3B5BDB]">
+                        <span className="font-mono text-xs font-bold text-[#1B3A8C]">
                           {b.reference_code}
                         </span>
                         {getStatusBadge(b.status)}
                       </div>
 
-                      <h3 className="text-sm font-bold text-[#111827] dark:text-[#F2F4F8]">
+                      <h3 className="text-sm font-bold text-[#111827]">
                         {b.title}
                       </h3>
 
-                      <div className="flex flex-wrap items-center gap-3 text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+                      <div className="flex flex-wrap items-center gap-3 text-xs text-[#5B6472]">
                         <div className="flex items-center gap-1">
                           <Calendar className="h-3.5 w-3.5 text-[#1B3A8C]" />
                           <span>{format(start, "EEEE, d MMMM yyyy", { locale: dateLocale })}</span>
@@ -194,7 +209,7 @@ export default function BookingsPage() {
                           return (
                             <span
                               key={item.id}
-                              className="inline-flex items-center gap-1 rounded bg-[#F4F5F7] px-2 py-0.5 text-[11px] font-medium text-[#111827] dark:bg-[#24293D] dark:text-[#F2F4F8]"
+                              className="inline-flex items-center gap-1 rounded bg-[#F4F5F7] px-2 py-0.5 text-[11px] font-medium text-[#111827]"
                             >
                               {isRoom ? (
                                 <DoorOpen className="h-3 w-3 text-[#1B3A8C]" />

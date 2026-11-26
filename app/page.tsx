@@ -8,6 +8,17 @@ export default async function HomePage() {
   if (!user) {
     redirect("/login");
   } else {
-    redirect("/calendar");
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", user.id)
+      .single();
+
+    // Staf biasa ke Kalendar, Admin & IT Admin ke Kelulusan Tempahan
+    if (profile?.role === "admin" || profile?.role === "it_admin") {
+      redirect("/admin/approvals");
+    } else {
+      redirect("/calendar");
+    }
   }
 }

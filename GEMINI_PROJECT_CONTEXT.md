@@ -65,9 +65,7 @@ components/calendar/calendar-view.tsx
 components/layout/header.tsx
 components/layout/language-toggle.tsx
 components/layout/sidebar.tsx
-components/layout/theme-toggle.tsx
 components/providers/i18n-provider.tsx
-components/providers/theme-provider.tsx
 components/resource/resource-card.tsx
 components/resource/resource-filter.tsx
 components/ui/avatar.tsx
@@ -86,6 +84,7 @@ contex/DATABASE.md
 contex/DESIGN-SYSTEM.md
 contex/PRD.md
 contex/README.md
+generate-gemini-context.bat
 lib/i18n/en.json
 lib/i18n/index.ts
 lib/i18n/ms.json
@@ -103,6 +102,7 @@ postcss.config.js
 push-to-github.bat
 run.bat
 scripts/bundle-for-gemini.mjs
+scripts/remove-dark-mode.mjs
 start.bat
 supabase/migrations/001_initial_schema.sql
 supabase/migrations/002_fix_rls_recursion.sql
@@ -341,7 +341,7 @@ export async function signUpStaff(input: SignUpInput): Promise<ActionResult<{ us
 /**
  * 2. Log Masuk Staf (signInStaff)
  */
-export async function signInStaff(input: LoginInput): Promise<ActionResult<{ userId: string }>> {
+export async function signInStaff(input: LoginInput): Promise<ActionResult<{ userId: string; role: string }>> {
   try {
     const validated = loginSchema.safeParse(input);
     if (!validated.success) {
@@ -409,7 +409,10 @@ export async function signInStaff(input: LoginInput): Promise<ActionResult<{ use
     revalidatePath("/", "layout");
     return {
       success: true,
-      data: { userId: data.user.id },
+      data: {
+        userId: data.user.id,
+        role: profile?.role || "staff",
+      },
     };
   } catch (err: any) {
     console.error("Ralat signInStaff:", err);
@@ -575,6 +578,18 @@ export async function updateUserStatusAndRole(input: UpdateUserStatusInput): Pro
     }
 
     const { userId, status, role } = validated.data;
+
+    // Sekat admin daripada menggantung atau menurunkan peranan akaun sendiri
+    if (userId === user.id) {
+      if (status !== "active" || (role && role !== "admin")) {
+        return {
+          success: false,
+          error: "Anda tidak boleh menggantung status atau menurunkan peranan akaun anda sendiri.",
+          code: "FORBIDDEN",
+        };
+      }
+    }
+
     const adminSupabase = createAdminClient();
 
     const payload: any = {
@@ -715,6 +730,15 @@ export async function createBooking(input: CreateBookingInput): Promise<ActionRe
         success: false,
         error: "Akaun anda masih belum diaktifkan oleh Admin RAC. Sila tunggu pengesahan sebelum membuat tempahan.",
         code: "ACCOUNT_PENDING",
+      };
+    }
+
+    // Peraturan Pemisahan Peranan: Hanya Staf RAC sahaja dibenarkan membuat tempahan
+    if (profile?.role !== "staff") {
+      return {
+        success: false,
+        error: "Akaun pentadbir tidak dibenarkan membuat tempahan.",
+        code: "FORBIDDEN",
       };
     }
 
@@ -1097,7 +1121,7 @@ export async function cancelBooking(bookingId: string, reason?: string): Promise
     const adminSupabase = createAdminClient();
     const { data: booking } = await adminSupabase
       .from("bookings")
-      .select("*, booking_items(resource_id)")
+      .select("*, booking_items(resource_id, resources(type))")
       .eq("id", bookingId)
       .single();
 
@@ -1183,16 +1207,55 @@ export async function cancelBooking(bookingId: string, reason?: string): Promise
         return { success: false, error: reqErr.message, code: "DB_ERROR" };
       }
 
-      // Hantar notifikasi kepada Admin
-      const { data: admins } = await adminSupabase.from("profiles").select("id").eq("role", "admin");
-      if (admins && admins.length > 0) {
-        const notifs = admins.map((adm) => ({
-          user_id: adm.id,
-          type: "cancel_request",
-          booking_id: bookingId,
-          title: "Permohonan Batal Tempahan (<2 Jam)",
-          body: `Permohonan batal untuk ${booking.reference_code}: "${reason.trim()}"`,
-        }));
+      // Periksa jenis sumber yang terlibat (bilik atau peralatan IT)
+      const hasRoom = booking.booking_items?.some(
+        (item: any) => item.resources?.type === "meeting_room"
+      );
+      const hasEquipment = booking.booking_items?.some(
+        (item: any) => item.resources?.type === "equipment"
+      );
+
+      const notifs: any[] = [];
+
+      // Hantar notifikasi cancel_request kepada Admin jika melibatkan bilik
+      if (hasRoom || (!hasRoom && !hasEquipment)) {
+        const { data: admins } = await adminSupabase
+          .from("profiles")
+          .select("id")
+          .eq("role", "admin");
+        if (admins) {
+          for (const adm of admins) {
+            notifs.push({
+              user_id: adm.id,
+              type: "cancel_request",
+              booking_id: bookingId,
+              title: "Permohonan Batal Tempahan Bilik (<2 Jam)",
+              body: `Permohonan batal bilik untuk ${booking.reference_code}: "${reason.trim()}"`,
+            });
+          }
+        }
+      }
+
+      // Hantar notifikasi cancel_request kepada IT Admin jika melibatkan alatan IT
+      if (hasEquipment) {
+        const { data: itAdmins } = await adminSupabase
+          .from("profiles")
+          .select("id")
+          .eq("role", "it_admin");
+        if (itAdmins) {
+          for (const itAdm of itAdmins) {
+            notifs.push({
+              user_id: itAdm.id,
+              type: "cancel_request",
+              booking_id: bookingId,
+              title: "Permohonan Batal Peralatan IT (<2 Jam)",
+              body: `Permohonan batal alatan IT untuk ${booking.reference_code}: "${reason.trim()}"`,
+            });
+          }
+        }
+      }
+
+      if (notifs.length > 0) {
         await adminSupabase.from("notifications").insert(notifs);
       }
 
@@ -2222,12 +2285,21 @@ export async function joinWaitingList(input: {
 
     const { data: profile } = await supabase
       .from("profiles")
-      .select("status")
+      .select("status, role")
       .eq("id", user.id)
       .single();
 
     if (profile?.status !== "active") {
       return { success: false, error: "Akaun anda belum diaktifkan oleh Admin.", code: "ACCOUNT_PENDING" };
+    }
+
+    // Peraturan Pemisahan Peranan: Hanya Staf RAC sahaja boleh menyertai waiting list
+    if (profile?.role !== "staff") {
+      return {
+        success: false,
+        error: "Akaun pentadbir tidak dibenarkan menyertai senarai menunggu.",
+        code: "FORBIDDEN",
+      };
     }
 
     // Masukkan ke dalam waiting list
@@ -2411,7 +2483,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { LanguageToggle } from "@/components/layout/language-toggle";
-import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -2446,7 +2517,13 @@ export default function LoginPage() {
         setErrorMessage(result.error || t("auth.invalidCredentials"));
         setIsLoading(false);
       } else {
-        router.push("/calendar");
+        const role = result.data?.role;
+        // Pemisahan laluan masuk lalai: Staf ke Kalendar, Pentadbir ke Kelulusan
+        if (role === "admin" || role === "it_admin") {
+          router.push("/admin/approvals");
+        } else {
+          router.push("/calendar");
+        }
         router.refresh();
       }
     } catch (err: any) {
@@ -2456,15 +2533,14 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F4F5F7] px-4 py-8 dark:bg-[#0F1220]">
-      {/* Pengawal bahasa & tema di bahagian atas kanan */}
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F4F5F7] px-4 py-8">
+      {/* Pengawal bahasa di bahagian atas kanan */}
       <div className="absolute top-4 right-4 flex items-center gap-2">
         <LanguageToggle />
-        <ThemeToggle />
       </div>
 
       <div className="w-full max-w-sm">
-        <Card className="border border-[#E2E5EC] bg-white shadow-sm dark:border-[#2A2F45] dark:bg-[#1A1E2E]">
+        <Card className="border border-[#E2E5EC] bg-white shadow-sm">
           <CardHeader className="flex flex-col items-center text-center pb-2 pt-6">
             <div className="mb-3 flex h-12 w-40 items-center justify-center rounded bg-white p-1">
               <Image
@@ -2476,29 +2552,29 @@ export default function LoginPage() {
                 className="h-8 w-auto object-contain"
               />
             </div>
-            <CardTitle className="text-lg font-bold text-[#111827] dark:text-[#F2F4F8]">
+            <CardTitle className="text-lg font-bold text-[#111827]">
               {t("auth.loginTitle")}
             </CardTitle>
-            <CardDescription className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+            <CardDescription className="text-xs text-[#5B6472]">
               {t("auth.loginSubtitle")}
             </CardDescription>
           </CardHeader>
 
           <CardContent className="pt-3">
             {errorMessage && (
-              <div className="mb-4 flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
-                <AlertCircle className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400 mt-0.5" />
+              <div className="mb-4 flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+                <AlertCircle className="h-4 w-4 shrink-0 text-red-600 mt-0.5" />
                 <span>{errorMessage}</span>
               </div>
             )}
 
             <form onSubmit={handleSubmit} className="space-y-3.5 text-xs">
               <div className="space-y-1">
-                <Label htmlFor="email" className="text-xs font-semibold text-[#111827] dark:text-[#F2F4F8]">
+                <Label htmlFor="email" className="text-xs font-semibold text-[#111827]">
                   {t("auth.emailLabel")}
                 </Label>
                 <div className="relative">
-                  <Mail className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472] dark:text-[#9AA3B2]" />
+                  <Mail className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472]" />
                   <Input
                     id="email"
                     type="email"
@@ -2514,12 +2590,12 @@ export default function LoginPage() {
 
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
-                  <Label htmlFor="password" className="text-xs font-semibold text-[#111827] dark:text-[#F2F4F8]">
+                  <Label htmlFor="password" className="text-xs font-semibold text-[#111827]">
                     {t("auth.passwordLabel")}
                   </Label>
                 </div>
                 <div className="relative">
-                  <Lock className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472] dark:text-[#9AA3B2]" />
+                  <Lock className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472]" />
                   <Input
                     id="password"
                     type="password"
@@ -2552,12 +2628,12 @@ export default function LoginPage() {
             </form>
           </CardContent>
 
-          <CardFooter className="flex flex-col items-center justify-center border-t border-[#E2E5EC] py-3 text-xs text-[#5B6472] dark:border-[#2A2F45] dark:text-[#9AA3B2]">
+          <CardFooter className="flex flex-col items-center justify-center border-t border-[#E2E5EC] py-3 text-xs text-[#5B6472]">
             <p>
               {t("auth.noAccount")}{" "}
               <Link
                 href="/register"
-                className="font-semibold text-[#1B3A8C] hover:underline dark:text-[#3B5BDB]"
+                className="font-semibold text-[#1B3A8C] hover:underline"
               >
                 {t("auth.registerLink")}
               </Link>
@@ -2565,7 +2641,7 @@ export default function LoginPage() {
           </CardFooter>
         </Card>
 
-        <p className="mt-3 text-center text-[11px] text-[#5B6472] dark:text-[#9AA3B2]">
+        <p className="mt-3 text-center text-[11px] text-[#5B6472]">
           {t("auth.domainRestricted")}
         </p>
       </div>
@@ -2587,7 +2663,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { LanguageToggle } from "@/components/layout/language-toggle";
-import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -2659,15 +2734,14 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F4F5F7] px-4 py-8 dark:bg-[#0F1220]">
-      {/* Pengawal bahasa & tema di bahagian atas kanan */}
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F4F5F7] px-4 py-8">
+      {/* Pengawal bahasa di bahagian atas kanan */}
       <div className="absolute top-4 right-4 flex items-center gap-2">
         <LanguageToggle />
-        <ThemeToggle />
       </div>
 
       <div className="w-full max-w-md">
-        <Card className="border border-[#E2E5EC] bg-white shadow-sm dark:border-[#2A2F45] dark:bg-[#1A1E2E]">
+        <Card className="border border-[#E2E5EC] bg-white shadow-sm">
           <CardHeader className="flex flex-col items-center text-center pb-2 pt-6">
             <div className="mb-3 flex h-12 w-40 items-center justify-center rounded bg-white p-1">
               <Image
@@ -2679,26 +2753,26 @@ export default function RegisterPage() {
                 className="h-8 w-auto object-contain"
               />
             </div>
-            <CardTitle className="text-lg font-bold text-[#111827] dark:text-[#F2F4F8]">
+            <CardTitle className="text-lg font-bold text-[#111827]">
               {t("auth.registerTitle")}
             </CardTitle>
-            <CardDescription className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+            <CardDescription className="text-xs text-[#5B6472]">
               {t("auth.registerSubtitle")}
             </CardDescription>
           </CardHeader>
 
           <CardContent className="pt-3">
             {errorMessage && (
-              <div className="mb-4 flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
-                <AlertCircle className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400 mt-0.5" />
+              <div className="mb-4 flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+                <AlertCircle className="h-4 w-4 shrink-0 text-red-600 mt-0.5" />
                 <span>{errorMessage}</span>
               </div>
             )}
 
             {successMessage ? (
-              <div className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+              <div className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900">
                 <div className="flex items-center gap-2 font-bold text-sm">
-                  <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+                  <CheckCircle2 className="h-5 w-5 text-emerald-600" />
                   <span>Pendaftaran Berjaya!</span>
                 </div>
                 <p className="leading-relaxed text-[11px]">{successMessage}</p>
@@ -2718,7 +2792,7 @@ export default function RegisterPage() {
                     {t("auth.fullNameLabel")} *
                   </Label>
                   <div className="relative">
-                    <User className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472] dark:text-[#9AA3B2]" />
+                    <User className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472]" />
                     <Input
                       id="fullName"
                       placeholder={t("auth.fullNamePlaceholder")}
@@ -2736,7 +2810,7 @@ export default function RegisterPage() {
                     {t("auth.emailLabel")} *
                   </Label>
                   <div className="relative">
-                    <Mail className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472] dark:text-[#9AA3B2]" />
+                    <Mail className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472]" />
                     <Input
                       id="email"
                       type="email"
@@ -2747,8 +2821,8 @@ export default function RegisterPage() {
                       className="pl-9 h-9 text-xs"
                     />
                   </div>
-                  <p className="text-[10px] text-[#5B6472] dark:text-[#9AA3B2]">
-                    Mesti domain rasmi: <span className="font-semibold text-[#1B3A8C] dark:text-[#3B5BDB]">@rac.gov.my</span>
+                  <p className="text-[10px] text-[#5B6472]">
+                    Mesti domain rasmi: <span className="font-semibold text-[#1B3A8C]">@rac.gov.my</span>
                   </p>
                 </div>
 
@@ -2759,7 +2833,7 @@ export default function RegisterPage() {
                       {t("auth.departmentLabel")}
                     </Label>
                     <div className="relative">
-                      <Building className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#5B6472] dark:text-[#9AA3B2]" />
+                      <Building className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#5B6472]" />
                       <Input
                         id="department"
                         placeholder="Contoh: IT"
@@ -2776,7 +2850,7 @@ export default function RegisterPage() {
                       {t("auth.phoneLabel")}
                     </Label>
                     <div className="relative">
-                      <Phone className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#5B6472] dark:text-[#9AA3B2]" />
+                      <Phone className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#5B6472]" />
                       <Input
                         id="phone"
                         placeholder="012-3456789"
@@ -2795,7 +2869,7 @@ export default function RegisterPage() {
                       {t("auth.passwordLabel")} *
                     </Label>
                     <div className="relative">
-                      <Lock className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#5B6472] dark:text-[#9AA3B2]" />
+                      <Lock className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#5B6472]" />
                       <Input
                         id="password"
                         type="password"
@@ -2814,7 +2888,7 @@ export default function RegisterPage() {
                       {t("auth.confirmPasswordLabel")} *
                     </Label>
                     <div className="relative">
-                      <Lock className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#5B6472] dark:text-[#9AA3B2]" />
+                      <Lock className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#5B6472]" />
                       <Input
                         id="confirmPassword"
                         type="password"
@@ -2848,12 +2922,12 @@ export default function RegisterPage() {
             )}
           </CardContent>
 
-          <CardFooter className="flex flex-col items-center justify-center border-t border-[#E2E5EC] py-3 text-xs text-[#5B6472] dark:border-[#2A2F45] dark:text-[#9AA3B2]">
+          <CardFooter className="flex flex-col items-center justify-center border-t border-[#E2E5EC] py-3 text-xs text-[#5B6472]">
             <p>
               {t("auth.hasAccount")}{" "}
               <Link
                 href="/login"
-                className="font-semibold text-[#1B3A8C] hover:underline dark:text-[#3B5BDB]"
+                className="font-semibold text-[#1B3A8C] hover:underline"
               >
                 {t("auth.loginLink")}
               </Link>
@@ -2973,11 +3047,11 @@ export default function AdminApprovalsPage() {
     <div className="space-y-6">
       {/* Header Halaman */}
       <div>
-        <h1 className="text-xl font-bold tracking-tight text-[#111827] dark:text-[#F2F4F8] flex items-center gap-2">
-          <CheckSquare className="h-5 w-5 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+        <h1 className="text-xl font-bold tracking-tight text-[#111827] flex items-center gap-2">
+          <CheckSquare className="h-5 w-5 text-[#1B3A8C]" />
           {t("approvals.title")}
         </h1>
-        <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+        <p className="text-xs text-[#5B6472]">
           {userRole === "admin"
             ? "Peti Kelulusan Bilik Mesyuarat (Admin RAC)"
             : "Peti Kelulusan Peralatan IT (IT Admin RAC)"}
@@ -2988,14 +3062,14 @@ export default function AdminApprovalsPage() {
         <div
           className={`flex items-center gap-2 rounded-md border p-3 text-xs ${
             feedback.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
-              : "border-red-200 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-red-200 bg-red-50 text-red-800"
           }`}
         >
           {feedback.type === "success" ? (
-            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
           ) : (
-            <AlertCircle className="h-4 w-4 text-red-600 dark:text-red-400" />
+            <AlertCircle className="h-4 w-4 text-red-600" />
           )}
           <span>{feedback.message}</span>
         </div>
@@ -3014,11 +3088,11 @@ export default function AdminApprovalsPage() {
         <CardContent>
           {loading ? (
             <div className="flex h-40 items-center justify-center">
-              <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C] dark:text-[#3B5BDB]" />
-              <span className="ml-2 text-sm text-[#5B6472] dark:text-[#9AA3B2]">{t("common.loading")}</span>
+              <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C]" />
+              <span className="ml-2 text-sm text-[#5B6472]">{t("common.loading")}</span>
             </div>
           ) : approvals.length === 0 ? (
-            <div className="p-8 text-center text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+            <div className="p-8 text-center text-xs text-[#5B6472]">
               Tiada permohonan tempahan menunggu kelulusan pada masa ini.
             </div>
           ) : (
@@ -3033,11 +3107,11 @@ export default function AdminApprovalsPage() {
                 return (
                   <div
                     key={app.id}
-                    className="flex flex-col gap-4 rounded-lg border border-[#E2E5EC] p-4 transition-all hover:border-[#1B3A8C]/50 dark:border-[#2A2F45] sm:flex-row sm:items-center sm:justify-between"
+                    className="flex flex-col gap-4 rounded-lg border border-[#E2E5EC] p-4 transition-all hover:border-[#1B3A8C]/50 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="space-y-1.5 text-xs">
                       <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-bold text-[#1B3A8C] dark:text-[#3B5BDB]">
+                        <span className="font-mono text-xs font-bold text-[#1B3A8C]">
                           {b.reference_code}
                         </span>
                         <Badge variant="pending" className="text-[10px]">
@@ -3045,12 +3119,12 @@ export default function AdminApprovalsPage() {
                         </Badge>
                       </div>
 
-                      <h3 className="text-sm font-bold text-[#111827] dark:text-[#F2F4F8]">
+                      <h3 className="text-sm font-bold text-[#111827]">
                         {b.title}
                       </h3>
 
-                      <div className="flex flex-wrap items-center gap-3 text-[#5B6472] dark:text-[#9AA3B2]">
-                        <span className="font-medium text-[#111827] dark:text-[#F2F4F8]">
+                      <div className="flex flex-wrap items-center gap-3 text-[#5B6472]">
+                        <span className="font-medium text-[#111827]">
                           Pemohon: {b.profiles?.full_name} ({b.profiles?.department || "RAC"})
                         </span>
                         <span>•</span>
@@ -3069,7 +3143,7 @@ export default function AdminApprovalsPage() {
                         {b.booking_items?.map((item: any) => (
                           <span
                             key={item.id}
-                            className="inline-flex items-center gap-1 rounded bg-[#F4F5F7] px-2 py-0.5 text-[10px] text-[#111827] dark:bg-[#24293D] dark:text-[#F2F4F8]"
+                            className="inline-flex items-center gap-1 rounded bg-[#F4F5F7] px-2 py-0.5 text-[10px] text-[#111827]"
                           >
                             {item.resources?.type === "meeting_room" ? (
                               <DoorOpen className="h-3 w-3 text-[#1B3A8C]" />
@@ -3122,11 +3196,11 @@ export default function AdminApprovalsPage() {
       {/* Modal Dialog Penolakan Permohonan (Sebab Wajib Diisi - PRD FR4.2) */}
       {rejectModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-lg border border-[#E2E5EC] bg-white p-5 shadow-xl dark:border-[#2A2F45] dark:bg-[#1A1E2E]">
+          <div className="w-full max-w-md rounded-lg border border-[#E2E5EC] bg-white p-5 shadow-xl">
             <h3 className="text-sm font-bold text-red-600">
               {t("approvals.rejectModalTitle")} ({rejectModal.part === "room" ? "Bilik" : "Peralatan"})
             </h3>
-            <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2] mt-1">
+            <p className="text-xs text-[#5B6472] mt-1">
               {t("approvals.rejectNotePlaceholder")}
             </p>
 
@@ -3142,7 +3216,7 @@ export default function AdminApprovalsPage() {
                   placeholder="Contoh: Bilik Mesyuarat 1 digunakan untuk Mesyuarat Lembaga Pengarah RAC."
                   value={rejectNote}
                   onChange={(e) => setRejectNote(e.target.value)}
-                  className="w-full rounded-md border border-[#E2E5EC] p-2 text-xs focus:ring-1 focus:ring-red-600 dark:border-[#2A2F45] dark:bg-[#24293D]"
+                  className="w-full rounded-md border border-[#E2E5EC] p-2 text-xs focus:ring-1 focus:ring-red-600"
                 />
               </div>
 
@@ -3325,11 +3399,11 @@ export default function AdminResourcesPage() {
       {/* Header Halaman */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-[#111827] dark:text-[#F2F4F8] flex items-center gap-2">
-            <Settings2 className="h-5 w-5 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+          <h1 className="text-xl font-bold tracking-tight text-[#111827] flex items-center gap-2">
+            <Settings2 className="h-5 w-5 text-[#1B3A8C]" />
             {t("nav.adminResources")}
           </h1>
-          <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+          <p className="text-xs text-[#5B6472]">
             {userRole === "admin"
               ? "Pengurusan 10 Bilik Mesyuarat RAC (Kapasiti, Aras, Kemudahan)"
               : "Pengurusan Peralatan IT RAC (Kuantiti, Status, Penyelenggaraan)"}
@@ -3346,14 +3420,14 @@ export default function AdminResourcesPage() {
         <div
           className={`flex items-center gap-2 rounded-md border p-3 text-xs ${
             feedback.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
-              : "border-red-200 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-red-200 bg-red-50 text-red-800"
           }`}
         >
           {feedback.type === "success" ? (
-            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
           ) : (
-            <AlertCircle className="h-4 w-4 text-red-600 dark:text-red-400" />
+            <AlertCircle className="h-4 w-4 text-red-600" />
           )}
           <span>{feedback.message}</span>
         </div>
@@ -3372,17 +3446,17 @@ export default function AdminResourcesPage() {
         <CardContent className="p-0">
           {loading ? (
             <div className="flex h-40 items-center justify-center">
-              <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C] dark:text-[#3B5BDB]" />
-              <span className="ml-2 text-sm text-[#5B6472] dark:text-[#9AA3B2]">{t("common.loading")}</span>
+              <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C]" />
+              <span className="ml-2 text-sm text-[#5B6472]">{t("common.loading")}</span>
             </div>
           ) : displayedResources.length === 0 ? (
-            <div className="p-6 text-center text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+            <div className="p-6 text-center text-xs text-[#5B6472]">
               Tiada sumber didaftarkan.
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="border-y border-[#E2E5EC] bg-[#F4F5F7] font-semibold text-[#5B6472] dark:border-[#2A2F45] dark:bg-[#24293D] dark:text-[#9AA3B2]">
+                <thead className="border-y border-[#E2E5EC] bg-[#F4F5F7] font-semibold text-[#5B6472]">
                   <tr>
                     <th className="px-4 py-3">Nama Sumber</th>
                     <th className="px-4 py-3">Jenis</th>
@@ -3392,19 +3466,19 @@ export default function AdminResourcesPage() {
                     <th className="px-4 py-3 text-right">Tindakan</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E2E5EC] dark:divide-[#2A2F45]">
+                <tbody className="divide-y divide-[#E2E5EC]">
                   {displayedResources.map((r) => (
-                    <tr key={r.id} className="hover:bg-[#F4F5F7]/50 dark:hover:bg-[#24293D]/30">
-                      <td className="px-4 py-3 font-semibold text-[#111827] dark:text-[#F2F4F8]">
+                    <tr key={r.id} className="hover:bg-[#F4F5F7]/50">
+                      <td className="px-4 py-3 font-semibold text-[#111827]">
                         {r.name}
                       </td>
-                      <td className="px-4 py-3 text-[#5B6472] dark:text-[#9AA3B2]">
+                      <td className="px-4 py-3 text-[#5B6472]">
                         {r.type === "meeting_room" ? t("resource.meetingRooms") : t("resource.equipments")}
                       </td>
-                      <td className="px-4 py-3 text-[#111827] dark:text-[#F2F4F8]">
+                      <td className="px-4 py-3 text-[#111827]">
                         {r.type === "meeting_room" ? `${r.capacity} pax` : `${r.total_quantity} unit`}
                       </td>
-                      <td className="px-4 py-3 text-[#5B6472] dark:text-[#9AA3B2]">
+                      <td className="px-4 py-3 text-[#5B6472]">
                         {r.location || "-"}
                       </td>
                       <td className="px-4 py-3">
@@ -3431,7 +3505,7 @@ export default function AdminResourcesPage() {
                             variant="ghost"
                             size="icon"
                             onClick={() => handleOpenEdit(r)}
-                            className="h-7 w-7 text-[#1B3A8C] dark:text-[#3B5BDB]"
+                            className="h-7 w-7 text-[#1B3A8C]"
                           >
                             <Edit2 className="h-3.5 w-3.5" />
                           </Button>
@@ -3457,9 +3531,9 @@ export default function AdminResourcesPage() {
       {/* Modal Borang Tambah / Edit Sumber */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-lg border border-[#E2E5EC] bg-white p-5 shadow-xl dark:border-[#2A2F45] dark:bg-[#1A1E2E]">
-            <div className="flex items-center justify-between pb-3 border-b border-[#E2E5EC] dark:border-[#2A2F45]">
-              <h3 className="text-sm font-bold text-[#111827] dark:text-[#F2F4F8]">
+          <div className="w-full max-w-md rounded-lg border border-[#E2E5EC] bg-white p-5 shadow-xl">
+            <div className="flex items-center justify-between pb-3 border-b border-[#E2E5EC]">
+              <h3 className="text-sm font-bold text-[#111827]">
                 {editingId ? t("resource.editResource") : userRole === "admin" ? t("resource.addRoom") : t("resource.addEquipment")}
               </h3>
               <Button variant="ghost" size="icon" onClick={() => setIsModalOpen(false)} className="h-7 w-7">
@@ -3544,7 +3618,7 @@ export default function AdminResourcesPage() {
                 <select
                   value={status}
                   onChange={(e: any) => setStatus(e.target.value)}
-                  className="w-full rounded-md border border-[#E2E5EC] bg-white p-2 text-xs text-[#111827] dark:border-[#2A2F45] dark:bg-[#1A1E2E] dark:text-[#F2F4F8]"
+                  className="w-full rounded-md border border-[#E2E5EC] bg-white p-2 text-xs text-[#111827]"
                 >
                   <option value="active">{t("resource.activeStatus")}</option>
                   <option value="maintenance">{t("resource.maintenanceStatus")}</option>
@@ -3553,7 +3627,7 @@ export default function AdminResourcesPage() {
                 </select>
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E5EC] dark:border-[#2A2F45]">
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E5EC]">
                 <Button
                   type="button"
                   variant="outline"
@@ -3597,6 +3671,7 @@ export default function AdminResourcesPage() {
 import React, { useState, useEffect } from "react";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { getUsersList, activateUser, updateUserStatusAndRole } from "@/actions/auth";
+import { createClient } from "@/lib/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -3612,6 +3687,7 @@ export default function AdminUsersPage() {
   const { t } = useI18n();
   const [users, setUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
@@ -3623,7 +3699,13 @@ export default function AdminUsersPage() {
   };
 
   useEffect(() => {
-    fetchUsers();
+    async function init() {
+      const supabase = createClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) setCurrentUserId(user.id);
+      fetchUsers();
+    }
+    init();
   }, []);
 
   const handleActivate = async (userId: string) => {
@@ -3676,10 +3758,10 @@ export default function AdminUsersPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold tracking-tight text-[#111827] dark:text-[#F2F4F8]">
+        <h1 className="text-xl font-bold tracking-tight text-[#111827]">
           {t("adminUsers.title")}
         </h1>
-        <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+        <p className="text-xs text-[#5B6472]">
           {t("adminUsers.subtitle")}
         </p>
       </div>
@@ -3688,14 +3770,14 @@ export default function AdminUsersPage() {
         <div
           className={`flex items-center gap-2 rounded-md border p-3 text-xs ${
             feedback.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
-              : "border-red-200 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-red-200 bg-red-50 text-red-800"
           }`}
         >
           {feedback.type === "success" ? (
-            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
           ) : (
-            <AlertCircle className="h-4 w-4 text-red-600 dark:text-red-400" />
+            <AlertCircle className="h-4 w-4 text-red-600" />
           )}
           <span>{feedback.message}</span>
         </div>
@@ -3711,19 +3793,19 @@ export default function AdminUsersPage() {
         <CardContent className="p-0">
           {loading ? (
             <div className="flex h-40 items-center justify-center">
-              <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C] dark:text-[#3B5BDB]" />
-              <span className="ml-2 text-sm text-[#5B6472] dark:text-[#9AA3B2]">
+              <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C]" />
+              <span className="ml-2 text-sm text-[#5B6472]">
                 {t("common.loading")}
               </span>
             </div>
           ) : users.length === 0 ? (
-            <div className="p-6 text-center text-sm text-[#5B6472] dark:text-[#9AA3B2]">
+            <div className="p-6 text-center text-sm text-[#5B6472]">
               Tiada pengguna dijumpai.
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="border-y border-[#E2E5EC] bg-[#F4F5F7] font-semibold text-[#5B6472] dark:border-[#2A2F45] dark:bg-[#24293D] dark:text-[#9AA3B2]">
+                <thead className="border-y border-[#E2E5EC] bg-[#F4F5F7] font-semibold text-[#5B6472]">
                   <tr>
                     <th className="px-4 py-3">{t("adminUsers.name")}</th>
                     <th className="px-4 py-3">{t("adminUsers.email")}</th>
@@ -3733,18 +3815,18 @@ export default function AdminUsersPage() {
                     <th className="px-4 py-3 text-right">{t("common.actions")}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E2E5EC] dark:divide-[#2A2F45]">
+                <tbody className="divide-y divide-[#E2E5EC]">
                   {users.map((u) => {
                     const isProcessing = processingId === u.id;
                     return (
-                      <tr key={u.id} className="hover:bg-[#F4F5F7]/50 dark:hover:bg-[#24293D]/30">
-                        <td className="px-4 py-3 font-medium text-[#111827] dark:text-[#F2F4F8]">
+                      <tr key={u.id} className="hover:bg-[#F4F5F7]/50">
+                        <td className="px-4 py-3 font-medium text-[#111827]">
                           {u.full_name}
                         </td>
-                        <td className="px-4 py-3 text-[#5B6472] dark:text-[#9AA3B2]">
+                        <td className="px-4 py-3 text-[#5B6472]">
                           {u.email}
                         </td>
-                        <td className="px-4 py-3 text-[#5B6472] dark:text-[#9AA3B2]">
+                        <td className="px-4 py-3 text-[#5B6472]">
                           {u.department || "-"}
                         </td>
                         <td className="px-4 py-3">
@@ -3785,62 +3867,68 @@ export default function AdminUsersPage() {
                               </Button>
                             )}
 
-                            {/* Dropdown Aksi Lanjut */}
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-7 w-7"
-                                  disabled={isProcessing}
-                                >
-                                  <MoreVertical className="h-3.5 w-3.5" />
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end" className="w-44 text-xs">
-                                {u.role !== "admin" && (
-                                  <DropdownMenuItem
-                                    onClick={() => handleRoleChange(u.id, "admin", u.status)}
+                            {u.id === currentUserId ? (
+                              <Badge variant="rac" className="text-[10px] font-semibold px-2 py-0.5">
+                                Akaun Anda
+                              </Badge>
+                            ) : (
+                              /* Dropdown Aksi Lanjut */
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-7 w-7"
+                                    disabled={isProcessing}
                                   >
-                                    <Shield className="mr-2 h-3.5 w-3.5 text-[#1B3A8C]" />
-                                    {t("adminUsers.makeAdmin")}
-                                  </DropdownMenuItem>
-                                )}
-                                {u.role !== "it_admin" && (
-                                  <DropdownMenuItem
-                                    onClick={() => handleRoleChange(u.id, "it_admin", u.status)}
-                                  >
-                                    <Shield className="mr-2 h-3.5 w-3.5 text-blue-600" />
-                                    {t("adminUsers.makeItAdmin")}
-                                  </DropdownMenuItem>
-                                )}
-                                {u.role !== "staff" && (
-                                  <DropdownMenuItem
-                                    onClick={() => handleRoleChange(u.id, "staff", u.status)}
-                                  >
-                                    {t("adminUsers.makeStaff")}
-                                  </DropdownMenuItem>
-                                )}
+                                    <MoreVertical className="h-3.5 w-3.5" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="w-44 text-xs">
+                                  {u.role !== "admin" && (
+                                    <DropdownMenuItem
+                                      onClick={() => handleRoleChange(u.id, "admin", u.status)}
+                                    >
+                                      <Shield className="mr-2 h-3.5 w-3.5 text-[#1B3A8C]" />
+                                      {t("adminUsers.makeAdmin")}
+                                    </DropdownMenuItem>
+                                  )}
+                                  {u.role !== "it_admin" && (
+                                    <DropdownMenuItem
+                                      onClick={() => handleRoleChange(u.id, "it_admin", u.status)}
+                                    >
+                                      <Shield className="mr-2 h-3.5 w-3.5 text-blue-600" />
+                                      {t("adminUsers.makeItAdmin")}
+                                    </DropdownMenuItem>
+                                  )}
+                                  {u.role !== "staff" && (
+                                    <DropdownMenuItem
+                                      onClick={() => handleRoleChange(u.id, "staff", u.status)}
+                                    >
+                                      {t("adminUsers.makeStaff")}
+                                    </DropdownMenuItem>
+                                  )}
 
-                                {u.status === "active" ? (
-                                  <DropdownMenuItem
-                                    className="text-red-600 focus:text-red-700"
-                                    onClick={() => handleStatusChange(u.id, "suspended", u.role)}
-                                  >
-                                    <Ban className="mr-2 h-3.5 w-3.5" />
-                                    {t("adminUsers.suspend")}
-                                  </DropdownMenuItem>
-                                ) : (
-                                  <DropdownMenuItem
-                                    className="text-emerald-600 focus:text-emerald-700"
-                                    onClick={() => handleStatusChange(u.id, "active", u.role)}
-                                  >
-                                    <Check className="mr-2 h-3.5 w-3.5" />
-                                    {t("adminUsers.activate")}
-                                  </DropdownMenuItem>
-                                )}
-                              </DropdownMenuContent>
-                            </DropdownMenu>
+                                  {u.status === "active" ? (
+                                    <DropdownMenuItem
+                                      className="text-red-600 focus:text-red-700"
+                                      onClick={() => handleStatusChange(u.id, "suspended", u.role)}
+                                    >
+                                      <Ban className="mr-2 h-3.5 w-3.5" />
+                                      {t("adminUsers.suspend")}
+                                    </DropdownMenuItem>
+                                  ) : (
+                                    <DropdownMenuItem
+                                      className="text-emerald-600 focus:text-emerald-700"
+                                      onClick={() => handleStatusChange(u.id, "active", u.role)}
+                                    >
+                                      <Check className="mr-2 h-3.5 w-3.5" />
+                                      {t("adminUsers.activate")}
+                                    </DropdownMenuItem>
+                                  )}
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -3931,8 +4019,8 @@ export default function BookingDetailPage() {
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C] dark:text-[#3B5BDB]" />
-        <span className="ml-2 text-sm text-[#5B6472] dark:text-[#9AA3B2]">{t("common.loading")}</span>
+        <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C]" />
+        <span className="ml-2 text-sm text-[#5B6472]">{t("common.loading")}</span>
       </div>
     );
   }
@@ -4022,14 +4110,14 @@ export default function BookingDetailPage() {
           </Link>
           <div>
             <div className="flex items-center gap-2">
-              <span className="font-mono text-sm font-bold text-[#1B3A8C] dark:text-[#3B5BDB]">
+              <span className="font-mono text-sm font-bold text-[#1B3A8C]">
                 {booking.reference_code}
               </span>
               <Badge variant={booking.status === "approved" ? "approved" : "pending"} className="text-xs">
                 {t(`statuses.${booking.status}`)}
               </Badge>
             </div>
-            <h1 className="text-lg font-bold text-[#111827] dark:text-[#F2F4F8]">
+            <h1 className="text-lg font-bold text-[#111827]">
               {booking.title}
             </h1>
           </div>
@@ -4052,14 +4140,14 @@ export default function BookingDetailPage() {
         <div
           className={`flex items-center gap-2 rounded-md border p-3 text-xs ${
             feedback.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
-              : "border-red-200 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-red-200 bg-red-50 text-red-800"
           }`}
         >
           {feedback.type === "success" ? (
-            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
           ) : (
-            <AlertCircle className="h-4 w-4 text-red-600 dark:text-red-400" />
+            <AlertCircle className="h-4 w-4 text-red-600" />
           )}
           <span>{feedback.message}</span>
         </div>
@@ -4067,7 +4155,7 @@ export default function BookingDetailPage() {
 
       {/* Makluman Permohonan Batal jika wujud */}
       {booking.cancel_requested_at && (
-        <div className="rounded-md border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
+        <div className="rounded-md border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-900">
           <p className="font-bold">Permohonan Pembatalan Sedang Diproses Pentadbir</p>
           <p className="mt-1">
             Sebab pembatalan: <span className="italic">"{booking.cancel_request_reason}"</span>
@@ -4085,26 +4173,26 @@ export default function BookingDetailPage() {
             <CardContent className="space-y-3 text-xs">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="flex items-center gap-2">
-                  <Calendar className="h-4 w-4 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+                  <Calendar className="h-4 w-4 text-[#1B3A8C]" />
                   <div>
-                    <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2]">{t("common.date")}</p>
+                    <p className="text-[11px] text-[#5B6472]">{t("common.date")}</p>
                     <p className="font-semibold">{format(start, "EEEE, d MMMM yyyy", { locale: dateLocale })}</p>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <Clock className="h-4 w-4 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+                  <Clock className="h-4 w-4 text-[#1B3A8C]" />
                   <div>
-                    <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2]">{t("common.time")}</p>
+                    <p className="text-[11px] text-[#5B6472]">{t("common.time")}</p>
                     <p className="font-semibold">{format(start, "HH:mm")} - {format(end, "HH:mm")} (Waktu Malaysia)</p>
                   </div>
                 </div>
               </div>
 
               {booking.purpose && (
-                <div className="pt-2 border-t border-[#E2E5EC] dark:border-[#2A2F45]">
-                  <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2] mb-1">{t("booking.purposeLabel")}</p>
-                  <p className="text-xs bg-[#F4F5F7] p-2.5 rounded dark:bg-[#24293D]">{booking.purpose}</p>
+                <div className="pt-2 border-t border-[#E2E5EC]">
+                  <p className="text-[11px] text-[#5B6472] mb-1">{t("booking.purposeLabel")}</p>
+                  <p className="text-xs bg-[#F4F5F7] p-2.5 rounded">{booking.purpose}</p>
                 </div>
               )}
             </CardContent>
@@ -4118,14 +4206,14 @@ export default function BookingDetailPage() {
             <CardContent className="space-y-3 text-xs">
               {/* Bilik Mesyuarat */}
               {roomItem ? (
-                <div className="flex items-center justify-between rounded-md border border-[#E2E5EC] p-3 dark:border-[#2A2F45]">
+                <div className="flex items-center justify-between rounded-md border border-[#E2E5EC] p-3">
                   <div className="flex items-center gap-2.5">
-                    <div className="flex h-8 w-8 items-center justify-center rounded bg-[#1B3A8C]/10 text-[#1B3A8C] dark:bg-[#3B5BDB]/20 dark:text-[#3B5BDB]">
+                    <div className="flex h-8 w-8 items-center justify-center rounded bg-[#1B3A8C]/10 text-[#1B3A8C]">
                       <DoorOpen className="h-4 w-4" />
                     </div>
                     <div>
-                      <p className="font-bold text-[#111827] dark:text-[#F2F4F8]">{roomItem.resources?.name}</p>
-                      <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2]">
+                      <p className="font-bold text-[#111827]">{roomItem.resources?.name}</p>
+                      <p className="text-[11px] text-[#5B6472]">
                         Kapasiti: {roomItem.resources?.capacity} orang • {roomItem.resources?.location}
                       </p>
                     </div>
@@ -4140,20 +4228,20 @@ export default function BookingDetailPage() {
 
               {/* Peralatan IT */}
               {equipmentItems.length > 0 && (
-                <div className="space-y-2 pt-2 border-t border-[#E2E5EC] dark:border-[#2A2F45]">
-                  <p className="font-semibold text-[#111827] dark:text-[#F2F4F8]">Peralatan IT:</p>
+                <div className="space-y-2 pt-2 border-t border-[#E2E5EC]">
+                  <p className="font-semibold text-[#111827]">Peralatan IT:</p>
                   {equipmentItems.map((item: any) => {
                     const isReturned = !!item.returned_at;
                     return (
                       <div
                         key={item.id}
-                        className="flex items-center justify-between rounded-md border border-[#E2E5EC] p-2.5 dark:border-[#2A2F45]"
+                        className="flex items-center justify-between rounded-md border border-[#E2E5EC] p-2.5"
                       >
                         <div className="flex items-center gap-2">
-                          <Laptop className="h-4 w-4 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+                          <Laptop className="h-4 w-4 text-[#1B3A8C]" />
                           <div>
-                            <p className="font-medium text-[#111827] dark:text-[#F2F4F8]">{item.resources?.name}</p>
-                            <p className="text-[10px] text-[#5B6472] dark:text-[#9AA3B2]">
+                            <p className="font-medium text-[#111827]">{item.resources?.name}</p>
+                            <p className="text-[10px] text-[#5B6472]">
                               Kuantiti: {item.quantity} unit
                             </p>
                           </div>
@@ -4197,7 +4285,7 @@ export default function BookingDetailPage() {
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                <ShieldCheck className="h-4 w-4 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+                <ShieldCheck className="h-4 w-4 text-[#1B3A8C]" />
                 Status Kelulusan Selari
               </CardTitle>
               <CardDescription className="text-[11px]">
@@ -4207,18 +4295,18 @@ export default function BookingDetailPage() {
             <CardContent className="space-y-4 text-xs">
               {/* Bahagian Kelulusan Bilik (Admin RAC) */}
               {roomApproval && (
-                <div className="rounded-md border border-[#E2E5EC] p-3 space-y-1.5 dark:border-[#2A2F45]">
+                <div className="rounded-md border border-[#E2E5EC] p-3 space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-[#111827] dark:text-[#F2F4F8]">
+                    <span className="font-bold text-[#111827]">
                       {t("booking.roomPart")}
                     </span>
                     {getDecisionBadge(roomApproval.decision)}
                   </div>
-                  <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2]">
+                  <p className="text-[11px] text-[#5B6472]">
                     Pelulus: Admin RAC
                   </p>
                   {roomApproval.note && (
-                    <div className="text-[11px] bg-red-50 text-red-900 p-2 rounded border border-red-200 dark:bg-red-950/40 dark:border-red-900 dark:text-red-200">
+                    <div className="text-[11px] bg-red-50 text-red-900 p-2 rounded border border-red-200">
                       <span className="font-semibold">{t("booking.rejectReason")}:</span> {roomApproval.note}
                     </div>
                   )}
@@ -4227,18 +4315,18 @@ export default function BookingDetailPage() {
 
               {/* Bahagian Kelulusan Peralatan IT (IT Admin RAC) */}
               {equipmentApproval && (
-                <div className="rounded-md border border-[#E2E5EC] p-3 space-y-1.5 dark:border-[#2A2F45]">
+                <div className="rounded-md border border-[#E2E5EC] p-3 space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-[#111827] dark:text-[#F2F4F8]">
+                    <span className="font-bold text-[#111827]">
                       {t("booking.equipmentPart")}
                     </span>
                     {getDecisionBadge(equipmentApproval.decision)}
                   </div>
-                  <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2]">
+                  <p className="text-[11px] text-[#5B6472]">
                     Pelulus: IT Admin RAC
                   </p>
                   {equipmentApproval.note && (
-                    <div className="text-[11px] bg-red-50 text-red-900 p-2 rounded border border-red-200 dark:bg-red-950/40 dark:border-red-900 dark:text-red-200">
+                    <div className="text-[11px] bg-red-50 text-red-900 p-2 rounded border border-red-200">
                       <span className="font-semibold">{t("booking.rejectReason")}:</span> {equipmentApproval.note}
                     </div>
                   )}
@@ -4246,7 +4334,7 @@ export default function BookingDetailPage() {
               )}
 
               {/* Info Pemohon */}
-              <div className="pt-2 border-t border-[#E2E5EC] text-[11px] text-[#5B6472] dark:border-[#2A2F45] dark:text-[#9AA3B2]">
+              <div className="pt-2 border-t border-[#E2E5EC] text-[11px] text-[#5B6472]">
                 <p><span className="font-semibold">Pemohon:</span> {booking.profiles?.full_name}</p>
                 <p><span className="font-semibold">Emel:</span> {booking.profiles?.email}</p>
                 <p><span className="font-semibold">Jabatan:</span> {booking.profiles?.department || "-"}</p>
@@ -4259,11 +4347,11 @@ export default function BookingDetailPage() {
       {/* Modal Dialog Pembatalan Tempahan */}
       {isCancelModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-lg border border-[#E2E5EC] bg-white p-5 shadow-xl dark:border-[#2A2F45] dark:bg-[#1A1E2E]">
-            <h3 className="text-sm font-bold text-[#111827] dark:text-[#F2F4F8]">
+          <div className="w-full max-w-md rounded-lg border border-[#E2E5EC] bg-white p-5 shadow-xl">
+            <h3 className="text-sm font-bold text-[#111827]">
               {hoursBeforeStart > 2 ? t("booking.cancelBooking") : t("booking.cancelRequestTitle")}
             </h3>
-            <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2] mt-1">
+            <p className="text-xs text-[#5B6472] mt-1">
               {hoursBeforeStart > 2
                 ? t("booking.cancelConfirm")
                 : t("booking.cancelRequestDesc")}
@@ -4279,7 +4367,7 @@ export default function BookingDetailPage() {
                 placeholder="Nyatakan sebab pembatalan..."
                 value={cancelReason}
                 onChange={(e) => setCancelReason(e.target.value)}
-                className="w-full rounded-md border border-[#E2E5EC] p-2 text-xs focus:ring-1 focus:ring-[#1B3A8C] dark:border-[#2A2F45] dark:bg-[#24293D]"
+                className="w-full rounded-md border border-[#E2E5EC] p-2 text-xs focus:ring-1 focus:ring-[#1B3A8C]"
               />
             </div>
 
@@ -4325,10 +4413,12 @@ export default function BookingDetailPage() {
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { ms as msLocale, enUS } from "date-fns/locale";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { getMyBookings, cancelBooking } from "@/actions/bookings";
+import { createClient } from "@/lib/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -4337,6 +4427,7 @@ import { BookmarkCheck, Search, Calendar, Clock, DoorOpen, Laptop, ArrowRight, X
 
 export default function BookingsPage() {
   const { t, locale } = useI18n();
+  const router = useRouter();
   const dateLocale = locale === "ms" ? msLocale : enUS;
 
   const [bookings, setBookings] = useState<any[]>([]);
@@ -4357,7 +4448,19 @@ export default function BookingsPage() {
   };
 
   useEffect(() => {
-    fetchBookings();
+    async function checkRole() {
+      const supabase = createClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+        if (profile?.role === "admin" || profile?.role === "it_admin") {
+          router.replace("/admin/approvals");
+          return;
+        }
+      }
+      fetchBookings();
+    }
+    checkRole();
   }, [statusFilter]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -4389,11 +4492,11 @@ export default function BookingsPage() {
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-[#111827] dark:text-[#F2F4F8] flex items-center gap-2">
-            <BookmarkCheck className="h-5 w-5 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+          <h1 className="text-xl font-bold tracking-tight text-[#111827] flex items-center gap-2">
+            <BookmarkCheck className="h-5 w-5 text-[#1B3A8C]" />
             {t("nav.myBookings")}
           </h1>
-          <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+          <p className="text-xs text-[#5B6472]">
             Senarai dan status tempahan bilik mesyuarat dan peralatan IT anda.
           </p>
         </div>
@@ -4409,23 +4512,23 @@ export default function BookingsPage() {
         <div
           className={`flex items-center gap-2 rounded-md border p-3 text-xs ${
             feedback.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
-              : "border-red-200 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-red-200 bg-red-50 text-red-800"
           }`}
         >
           {feedback.type === "success" ? (
-            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
           ) : (
-            <AlertCircle className="h-4 w-4 text-red-600 dark:text-red-400" />
+            <AlertCircle className="h-4 w-4 text-red-600" />
           )}
           <span>{feedback.message}</span>
         </div>
       )}
 
       {/* Filter & Carian */}
-      <div className="flex flex-col gap-3 rounded-lg border border-[#E2E5EC] bg-white p-3.5 dark:border-[#2A2F45] dark:bg-[#1A1E2E] sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-lg border border-[#E2E5EC] bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between">
         <form onSubmit={handleSearchSubmit} className="relative flex-1">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472] dark:text-[#9AA3B2]" />
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472]" />
           <Input
             placeholder="Cari tajuk atau no rujukan RAC-..."
             value={search}
@@ -4438,7 +4541,7 @@ export default function BookingsPage() {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-9 rounded-md border border-[#E2E5EC] bg-white px-2.5 text-xs text-[#111827] focus:outline-none focus:ring-1 focus:ring-[#1B3A8C] dark:border-[#2A2F45] dark:bg-[#1A1E2E] dark:text-[#F2F4F8]"
+            className="h-9 rounded-md border border-[#E2E5EC] bg-white px-2.5 text-xs text-[#111827] focus:outline-none focus:ring-1 focus:ring-[#1B3A8C]"
           >
             <option value="all">Semua Status</option>
             <option value="pending">{t("statuses.pending")}</option>
@@ -4454,17 +4557,17 @@ export default function BookingsPage() {
       {/* Senarai Tempahan Saya */}
       {loading ? (
         <div className="flex h-56 items-center justify-center">
-          <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C] dark:text-[#3B5BDB]" />
-          <span className="ml-2 text-sm text-[#5B6472] dark:text-[#9AA3B2]">{t("common.loading")}</span>
+          <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C]" />
+          <span className="ml-2 text-sm text-[#5B6472]">{t("common.loading")}</span>
         </div>
       ) : bookings.length === 0 ? (
         <Card>
           <CardContent className="flex h-56 flex-col items-center justify-center text-center p-8">
-            <BookmarkCheck className="h-10 w-10 text-[#5B6472] dark:text-[#9AA3B2] mb-2" />
-            <p className="font-semibold text-sm text-[#111827] dark:text-[#F2F4F8]">
+            <BookmarkCheck className="h-10 w-10 text-[#5B6472] mb-2" />
+            <p className="font-semibold text-sm text-[#111827]">
               Tiada Rekod Tempahan
             </p>
-            <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2] mt-1 max-w-sm">
+            <p className="text-xs text-[#5B6472] mt-1 max-w-sm">
               Anda belum mempunyai sebarang permohonan tempahan aktif. Buka Kalendar untuk membuat tempahan bilik mesyuarat atau peralatan.
             </p>
             <Link href="/calendar" className="mt-4">
@@ -4487,17 +4590,17 @@ export default function BookingsPage() {
                     {/* Maklumat Utama */}
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-xs font-bold text-[#1B3A8C] dark:text-[#3B5BDB]">
+                        <span className="font-mono text-xs font-bold text-[#1B3A8C]">
                           {b.reference_code}
                         </span>
                         {getStatusBadge(b.status)}
                       </div>
 
-                      <h3 className="text-sm font-bold text-[#111827] dark:text-[#F2F4F8]">
+                      <h3 className="text-sm font-bold text-[#111827]">
                         {b.title}
                       </h3>
 
-                      <div className="flex flex-wrap items-center gap-3 text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+                      <div className="flex flex-wrap items-center gap-3 text-xs text-[#5B6472]">
                         <div className="flex items-center gap-1">
                           <Calendar className="h-3.5 w-3.5 text-[#1B3A8C]" />
                           <span>{format(start, "EEEE, d MMMM yyyy", { locale: dateLocale })}</span>
@@ -4517,7 +4620,7 @@ export default function BookingsPage() {
                           return (
                             <span
                               key={item.id}
-                              className="inline-flex items-center gap-1 rounded bg-[#F4F5F7] px-2 py-0.5 text-[11px] font-medium text-[#111827] dark:bg-[#24293D] dark:text-[#F2F4F8]"
+                              className="inline-flex items-center gap-1 rounded bg-[#F4F5F7] px-2 py-0.5 text-[11px] font-medium text-[#111827]"
                             >
                               {isRoom ? (
                                 <DoorOpen className="h-3 w-3 text-[#1B3A8C]" />
@@ -4574,7 +4677,7 @@ export default function CalendarPage() {
   const [profile, setProfile] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
-  // State untuk Booking Drawer
+  // State untuk Booking Drawer (hanya untuk staf)
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [drawerDate, setDrawerDate] = useState<Date>(new Date());
   const [drawerHour, setDrawerHour] = useState<number>(9);
@@ -4584,67 +4687,99 @@ export default function CalendarPage() {
     async function loadData() {
       setLoading(true);
       const res = await listResources();
-      setResources(res);
 
       const supabase = createClient();
       const { data: { user } } = await supabase.auth.getUser();
+      let userProfile: any = null;
+
       if (user) {
         const { data: prof } = await supabase
           .from("profiles")
           .select("role, status, full_name")
           .eq("id", user.id)
           .single();
+        userProfile = prof;
         setProfile(prof);
       }
+
+      // Tapis sumber mengikut peranan untuk mengelakkan kekeliruan:
+      // Admin: Pantauan 10 bilik mesyuarat
+      // IT Admin: Pantauan alatan IT
+      // Staff: Semua sumber untuk membuat tempahan
+      if (userProfile?.role === "admin") {
+        setResources(res.filter((r) => r.type === "meeting_room"));
+      } else if (userProfile?.role === "it_admin") {
+        setResources(res.filter((r) => r.type === "equipment"));
+      } else {
+        setResources(res);
+      }
+
       setLoading(false);
     }
     loadData();
   }, []);
 
   const handleSlotClick = (date: Date, hour: number, _minute: number, resourceId?: string) => {
-    setDrawerDate(date);
-    setDrawerHour(hour);
-    setDrawerResourceId(resourceId);
-    setIsDrawerOpen(true);
+    if (profile?.role === "staff") {
+      setDrawerDate(date);
+      setDrawerHour(hour);
+      setDrawerResourceId(resourceId);
+      setIsDrawerOpen(true);
+    }
   };
 
   const handleOpenNewBooking = () => {
-    setDrawerDate(new Date());
-    setDrawerHour(9);
-    setDrawerResourceId(undefined);
-    setIsDrawerOpen(true);
+    if (profile?.role === "staff") {
+      setDrawerDate(new Date());
+      setDrawerHour(9);
+      setDrawerResourceId(undefined);
+      setIsDrawerOpen(true);
+    }
   };
 
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C] dark:text-[#3B5BDB]" />
-        <span className="ml-2 text-sm text-[#5B6472] dark:text-[#9AA3B2]">{t("common.loading")}</span>
+        <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C]" />
+        <span className="ml-2 text-sm text-[#5B6472]">{t("common.loading")}</span>
       </div>
     );
   }
+
+  const isStaff = profile?.role === "staff";
 
   return (
     <div className="space-y-5">
       {/* Header Halaman Kalendar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-[#111827] dark:text-[#F2F4F8] flex items-center gap-2">
-            <CalendarDays className="h-5 w-5 text-[#1B3A8C] dark:text-[#3B5BDB]" />
-            {t("calendar.title")}
+          <h1 className="text-xl font-bold tracking-tight text-[#111827] flex items-center gap-2">
+            <CalendarDays className="h-5 w-5 text-[#1B3A8C]" />
+            {profile?.role === "admin"
+              ? "Kalendar Pantauan Bilik Mesyuarat"
+              : profile?.role === "it_admin"
+              ? "Kalendar Pantauan Peralatan IT"
+              : t("calendar.title")}
           </h1>
-          <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">
-            {t("calendar.subtitle")}
+          <p className="text-xs text-[#5B6472]">
+            {profile?.role === "admin"
+              ? "Pantauan status dan jadual tempahan 10 Bilik Mesyuarat RAC (Mod Pantauan Sahaja)."
+              : profile?.role === "it_admin"
+              ? "Pantauan status dan jadual penggunaan Peralatan IT RAC (Mod Pantauan Sahaja)."
+              : t("calendar.subtitle")}
           </p>
         </div>
 
-        <Button
-          onClick={handleOpenNewBooking}
-          className="bg-[#1B3A8C] hover:bg-[#142A66] text-white text-xs h-9"
-        >
-          <Plus className="mr-1.5 h-4 w-4" />
-          {t("calendar.clickToBook")}
-        </Button>
+        {/* Butang tempah HANYA dipaparkan untuk Staf RAC */}
+        {isStaff && (
+          <Button
+            onClick={handleOpenNewBooking}
+            className="bg-[#1B3A8C] hover:bg-[#142A66] text-white text-xs h-9 shadow-sm"
+          >
+            <Plus className="mr-1.5 h-4 w-4" />
+            {t("calendar.clickToBook")}
+          </Button>
+        )}
       </div>
 
       {/* Komponen Kalendar Interaktif */}
@@ -4654,18 +4789,20 @@ export default function CalendarPage() {
         onSlotClick={handleSlotClick}
       />
 
-      {/* Drawer Tempahan Baharu */}
-      <BookingDrawer
-        isOpen={isDrawerOpen}
-        onClose={() => setIsDrawerOpen(false)}
-        resources={resources}
-        initialDate={drawerDate}
-        initialHour={drawerHour}
-        initialResourceId={drawerResourceId}
-        onSuccess={() => {
-          // Re-fetch calendar events
-        }}
-      />
+      {/* Drawer Tempahan Baharu (Hanya untuk Staf) */}
+      {isStaff && (
+        <BookingDrawer
+          isOpen={isDrawerOpen}
+          onClose={() => setIsDrawerOpen(false)}
+          resources={resources}
+          initialDate={drawerDate}
+          initialHour={drawerHour}
+          initialResourceId={drawerResourceId}
+          onSuccess={() => {
+            // Success callback
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -4691,7 +4828,7 @@ export default async function DashboardLayout({
   const unreadCount = await getUnreadNotificationCount();
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F4F5F7] dark:bg-[#0F1220]">
+    <div className="flex min-h-screen flex-col bg-[#F4F5F7]">
       {/* Header Utama RAC */}
       <Header user={profile} unreadCount={unreadCount} />
 
@@ -4765,11 +4902,11 @@ export default function NotificationsPage() {
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-[#111827] dark:text-[#F2F4F8] flex items-center gap-2">
-            <Bell className="h-5 w-5 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+          <h1 className="text-xl font-bold tracking-tight text-[#111827] flex items-center gap-2">
+            <Bell className="h-5 w-5 text-[#1B3A8C]" />
             {t("nav.notifications")}
           </h1>
-          <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+          <p className="text-xs text-[#5B6472]">
             Makluman status permohonan, kelulusan, dan pelepasan slot sumber RAC.
           </p>
         </div>
@@ -4797,11 +4934,11 @@ export default function NotificationsPage() {
         <CardContent>
           {loading ? (
             <div className="flex h-40 items-center justify-center">
-              <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C] dark:text-[#3B5BDB]" />
-              <span className="ml-2 text-sm text-[#5B6472] dark:text-[#9AA3B2]">{t("common.loading")}</span>
+              <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C]" />
+              <span className="ml-2 text-sm text-[#5B6472]">{t("common.loading")}</span>
             </div>
           ) : notifs.length === 0 ? (
-            <div className="p-8 text-center text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+            <div className="p-8 text-center text-xs text-[#5B6472]">
               Tiada notifikasi baru.
             </div>
           ) : (
@@ -4813,23 +4950,23 @@ export default function NotificationsPage() {
                     key={n.id}
                     className={`flex flex-col gap-2 rounded-lg border p-3.5 text-xs transition-colors sm:flex-row sm:items-center sm:justify-between ${
                       !n.is_read
-                        ? "border-[#1B3A8C]/30 bg-blue-50/50 dark:border-[#3B5BDB]/40 dark:bg-blue-950/20"
-                        : "border-[#E2E5EC] bg-white dark:border-[#2A2F45] dark:bg-[#1A1E2E]"
+                        ? "border-[#1B3A8C]/30 bg-blue-50/50"
+                        : "border-[#E2E5EC] bg-white"
                     }`}
                   >
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-[#111827] dark:text-[#F2F4F8]">
+                        <span className="font-bold text-[#111827]">
                           {n.title}
                         </span>
                         {!n.is_read && (
                           <span className="h-2 w-2 rounded-full bg-[#F5A800]" />
                         )}
                       </div>
-                      <p className="text-[#5B6472] dark:text-[#9AA3B2]">
+                      <p className="text-[#5B6472]">
                         {n.body}
                       </p>
-                      <p className="text-[10px] text-[#5B6472] dark:text-[#9AA3B2]">
+                      <p className="text-[10px] text-[#5B6472]">
                         {format(date, "d MMM yyyy, HH:mm", { locale: dateLocale })}
                       </p>
                     </div>
@@ -4841,7 +4978,7 @@ export default function NotificationsPage() {
                             variant="ghost"
                             size="sm"
                             onClick={() => handleMarkOne(n.id)}
-                            className="h-7 text-xs text-[#1B3A8C] dark:text-[#3B5BDB]"
+                            className="h-7 text-xs text-[#1B3A8C]"
                           >
                             Lihat Tempahan
                             <ArrowRight className="ml-1 h-3 w-3" />
@@ -4905,60 +5042,60 @@ export default async function DashboardHomePage() {
     <div className="space-y-6">
       {/* Header Dashboard */}
       <div>
-        <h1 className="text-xl font-bold tracking-tight text-[#111827] dark:text-[#F2F4F8]">
+        <h1 className="text-xl font-bold tracking-tight text-[#111827]">
           Papan Pemuka RAC
         </h1>
-        <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">
-          Selamat kembali, <span className="font-semibold text-[#111827] dark:text-[#F2F4F8]">{profile?.full_name || "Staf RAC"}</span>.
+        <p className="text-xs text-[#5B6472]">
+          Selamat kembali, <span className="font-semibold text-[#111827]">{profile?.full_name || "Staf RAC"}</span>.
         </p>
       </div>
 
       {/* Grid Kad Metrik (PRD 4 kad nombor ringkas atas) */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card className="p-4">
-          <div className="flex items-center justify-between text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+          <div className="flex items-center justify-between text-xs text-[#5B6472]">
             <span>Tempahan Saya</span>
-            <BookmarkCheck className="h-4 w-4 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+            <BookmarkCheck className="h-4 w-4 text-[#1B3A8C]" />
           </div>
-          <p className="mt-2 text-2xl font-bold text-[#111827] dark:text-[#F2F4F8]">
+          <p className="mt-2 text-2xl font-bold text-[#111827]">
             {myBookings.length}
           </p>
-          <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2] mt-0.5">Jumlah rekod peribadi</p>
+          <p className="text-[11px] text-[#5B6472] mt-0.5">Jumlah rekod peribadi</p>
         </Card>
 
         <Card className="p-4">
-          <div className="flex items-center justify-between text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+          <div className="flex items-center justify-between text-xs text-[#5B6472]">
             <span>Menunggu Kelulusan</span>
             <Clock className="h-4 w-4 text-[#F5A800]" />
           </div>
-          <p className="mt-2 text-2xl font-bold text-[#111827] dark:text-[#F2F4F8]">
+          <p className="mt-2 text-2xl font-bold text-[#111827]">
             {(profile?.role === "admin" || profile?.role === "it_admin") ? pendingApprovals.length : pendingCount}
           </p>
-          <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2] mt-0.5">
+          <p className="text-[11px] text-[#5B6472] mt-0.5">
             {(profile?.role === "admin" || profile?.role === "it_admin") ? "Tindakan pegawai" : "Permohonan anda"}
           </p>
         </Card>
 
         <Card className="p-4">
-          <div className="flex items-center justify-between text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+          <div className="flex items-center justify-between text-xs text-[#5B6472]">
             <span>Bilik Mesyuarat Aktif</span>
             <CalendarDays className="h-4 w-4 text-emerald-600" />
           </div>
-          <p className="mt-2 text-2xl font-bold text-[#111827] dark:text-[#F2F4F8]">
+          <p className="mt-2 text-2xl font-bold text-[#111827]">
             {roomsCount}
           </p>
-          <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2] mt-0.5">BM-01 hingga BM-10</p>
+          <p className="text-[11px] text-[#5B6472] mt-0.5">BM-01 hingga BM-10</p>
         </Card>
 
         <Card className="p-4">
-          <div className="flex items-center justify-between text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+          <div className="flex items-center justify-between text-xs text-[#5B6472]">
             <span>Peralatan IT Tersedia</span>
-            <Layers className="h-4 w-4 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+            <Layers className="h-4 w-4 text-[#1B3A8C]" />
           </div>
-          <p className="mt-2 text-2xl font-bold text-[#111827] dark:text-[#F2F4F8]">
+          <p className="mt-2 text-2xl font-bold text-[#111827]">
             {equipmentUnitsCount}
           </p>
-          <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2] mt-0.5">Unit peralatan didaftar</p>
+          <p className="text-[11px] text-[#5B6472] mt-0.5">Unit peralatan didaftar</p>
         </Card>
       </div>
 
@@ -4983,12 +5120,12 @@ export default async function DashboardHomePage() {
             </Link>
           </CardHeader>
           <CardContent>
-            <div className="rounded-lg border border-[#E2E5EC] bg-white p-6 text-center dark:border-[#2A2F45] dark:bg-[#1A1E2E]">
-              <CalendarDays className="mx-auto h-8 w-8 text-[#1B3A8C] dark:text-[#3B5BDB] mb-2" />
-              <p className="text-sm font-semibold text-[#111827] dark:text-[#F2F4F8]">
+            <div className="rounded-lg border border-[#E2E5EC] bg-white p-6 text-center">
+              <CalendarDays className="mx-auto h-8 w-8 text-[#1B3A8C] mb-2" />
+              <p className="text-sm font-semibold text-[#111827]">
                 Tempah Tanpa WhatsApp & Logbook Kertas
               </p>
-              <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2] mt-1 max-w-md mx-auto">
+              <p className="text-xs text-[#5B6472] mt-1 max-w-md mx-auto">
                 Pilih tarikh dan masa yang dikehendaki untuk bilik mesyuarat bersama peralatan IT (Projector, Laptop, Media) dalam satu borang.
               </p>
               <div className="mt-4">
@@ -5018,23 +5155,23 @@ export default async function DashboardHomePage() {
               ) : (
                 <div className="space-y-2.5">
                   {pendingApprovals.slice(0, 3).map((app: any) => (
-                    <div key={app.id} className="rounded border border-[#E2E5EC] p-2.5 dark:border-[#2A2F45]">
+                    <div key={app.id} className="rounded border border-[#E2E5EC] p-2.5">
                       <div className="flex items-center justify-between">
-                        <span className="font-mono font-bold text-[#1B3A8C] dark:text-[#3B5BDB]">
+                        <span className="font-mono font-bold text-[#1B3A8C]">
                           {app.bookings?.reference_code}
                         </span>
                         <Badge variant="pending" className="text-[9px]">Menunggu</Badge>
                       </div>
-                      <p className="font-medium text-[#111827] truncate mt-1 dark:text-[#F2F4F8]">
+                      <p className="font-medium text-[#111827] truncate mt-1">
                         {app.bookings?.title}
                       </p>
-                      <p className="text-[10px] text-[#5B6472] dark:text-[#9AA3B2]">
+                      <p className="text-[10px] text-[#5B6472]">
                         {app.bookings?.profiles?.full_name}
                       </p>
                     </div>
                   ))}
                   <Link href="/admin/approvals">
-                    <Button variant="ghost" size="sm" className="w-full text-xs text-[#1B3A8C] dark:text-[#3B5BDB] mt-2">
+                    <Button variant="ghost" size="sm" className="w-full text-xs text-[#1B3A8C] mt-2">
                       Lihat Semua Queue Kelulusan
                       <ArrowRight className="ml-1 h-3 w-3" />
                     </Button>
@@ -5046,22 +5183,22 @@ export default async function DashboardHomePage() {
             ) : (
               <div className="space-y-2.5">
                 {myBookings.slice(0, 3).map((b) => (
-                  <div key={b.id} className="rounded border border-[#E2E5EC] p-2.5 dark:border-[#2A2F45]">
+                  <div key={b.id} className="rounded border border-[#E2E5EC] p-2.5">
                     <div className="flex items-center justify-between">
-                      <span className="font-mono font-bold text-[#1B3A8C] dark:text-[#3B5BDB]">
+                      <span className="font-mono font-bold text-[#1B3A8C]">
                         {b.reference_code}
                       </span>
                       <Badge variant={b.status === "approved" ? "approved" : "pending"} className="text-[9px]">
                         {b.status}
                       </Badge>
                     </div>
-                    <p className="font-medium text-[#111827] truncate mt-1 dark:text-[#F2F4F8]">
+                    <p className="font-medium text-[#111827] truncate mt-1">
                       {b.title}
                     </p>
                   </div>
                 ))}
                 <Link href="/bookings">
-                  <Button variant="ghost" size="sm" className="w-full text-xs text-[#1B3A8C] dark:text-[#3B5BDB] mt-2">
+                  <Button variant="ghost" size="sm" className="w-full text-xs text-[#1B3A8C] mt-2">
                     Lihat Semua Tempahan
                     <ArrowRight className="ml-1 h-3 w-3" />
                   </Button>
@@ -5085,7 +5222,6 @@ export default async function DashboardHomePage() {
 
 import React, { useState, useEffect } from "react";
 import { useI18n } from "@/components/providers/i18n-provider";
-import { useTheme } from "@/components/providers/theme-provider";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -5097,7 +5233,6 @@ import { User, Mail, Building, Phone, Shield, CheckCircle2, AlertCircle, Loader2
 
 export default function ProfilePage() {
   const { t, locale, setLocale } = useI18n();
-  const { theme, setTheme } = useTheme();
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -5143,7 +5278,6 @@ export default function ProfilePage() {
       department,
       phone,
       preferredLanguage: locale,
-      theme,
     });
 
     if (res.success) {
@@ -5157,8 +5291,8 @@ export default function ProfilePage() {
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C] dark:text-[#3B5BDB]" />
-        <span className="ml-2 text-sm text-[#5B6472] dark:text-[#9AA3B2]">{t("common.loading")}</span>
+        <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C]" />
+        <span className="ml-2 text-sm text-[#5B6472]">{t("common.loading")}</span>
       </div>
     );
   }
@@ -5166,24 +5300,24 @@ export default function ProfilePage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold tracking-tight text-[#111827] dark:text-[#F2F4F8]">
+        <h1 className="text-xl font-bold tracking-tight text-[#111827]">
           {t("profile.title")}
         </h1>
-        <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+        <p className="text-xs text-[#5B6472]">
           {t("profile.subtitle")}
         </p>
       </div>
 
       {successMsg && (
-        <div className="flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
-          <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+        <div className="flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
+          <CheckCircle2 className="h-4 w-4 text-emerald-600" />
           <span>{successMsg}</span>
         </div>
       )}
 
       {errorMsg && (
-        <div className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200">
-          <AlertCircle className="h-4 w-4 text-red-600 dark:text-red-400" />
+        <div className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+          <AlertCircle className="h-4 w-4 text-red-600" />
           <span>{errorMsg}</span>
         </div>
       )}
@@ -5196,15 +5330,15 @@ export default function ProfilePage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div>
-              <Label className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">{t("profile.role")}</Label>
+              <Label className="text-xs text-[#5B6472]">{t("profile.role")}</Label>
               <div className="mt-1 flex items-center gap-2">
-                <Shield className="h-4 w-4 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+                <Shield className="h-4 w-4 text-[#1B3A8C]" />
                 <Badge variant="rac">{t(`roles.${profile?.role || "staff"}`)}</Badge>
               </div>
             </div>
 
             <div>
-              <Label className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">{t("common.status")}</Label>
+              <Label className="text-xs text-[#5B6472]">{t("common.status")}</Label>
               <div className="mt-1">
                 <Badge
                   variant={profile?.status === "active" ? "approved" : "pending"}
@@ -5216,7 +5350,7 @@ export default function ProfilePage() {
             </div>
 
             {profile?.status === "pending" && (
-              <div className="rounded-md border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
+              <div className="rounded-md border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
                 <p className="font-semibold">{t("auth.pendingBadge")}</p>
                 <p className="mt-1 text-[11px] leading-relaxed">
                   {t("auth.pendingNotice")}
@@ -5235,15 +5369,15 @@ export default function ProfilePage() {
             <form onSubmit={handleSave} className="space-y-4">
               {/* Emel (Boleh baca sahaja) */}
               <div className="space-y-1.5">
-                <Label className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+                <Label className="text-xs text-[#5B6472]">
                   {t("auth.emailLabel")}
                 </Label>
                 <div className="relative">
-                  <Mail className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472] dark:text-[#9AA3B2]" />
+                  <Mail className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472]" />
                   <Input
                     value={profile?.email || ""}
                     disabled
-                    className="pl-9 bg-[#F4F5F7] dark:bg-[#24293D] text-[#5B6472] dark:text-[#9AA3B2]"
+                    className="pl-9 bg-[#F4F5F7] text-[#5B6472]"
                   />
                 </div>
               </div>
@@ -5254,7 +5388,7 @@ export default function ProfilePage() {
                   {t("auth.fullNameLabel")}
                 </Label>
                 <div className="relative">
-                  <User className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472] dark:text-[#9AA3B2]" />
+                  <User className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472]" />
                   <Input
                     id="fullName"
                     value={fullName}
@@ -5271,7 +5405,7 @@ export default function ProfilePage() {
                   {t("auth.departmentLabel")}
                 </Label>
                 <div className="relative">
-                  <Building className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472] dark:text-[#9AA3B2]" />
+                  <Building className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472]" />
                   <Input
                     id="department"
                     value={department}
@@ -5287,7 +5421,7 @@ export default function ProfilePage() {
                   {t("auth.phoneLabel")}
                 </Label>
                 <div className="relative">
-                  <Phone className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472] dark:text-[#9AA3B2]" />
+                  <Phone className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472]" />
                   <Input
                     id="phone"
                     value={phone}
@@ -5319,30 +5453,6 @@ export default function ProfilePage() {
                       className="flex-1"
                     >
                       English (EN)
-                    </Button>
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label className="text-xs">{t("profile.theme")}</Label>
-                  <div className="flex gap-2">
-                    <Button
-                      type="button"
-                      variant={theme === "light" ? "default" : "outline"}
-                      size="sm"
-                      onClick={() => setTheme("light")}
-                      className="flex-1"
-                    >
-                      {t("profile.light")}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant={theme === "dark" ? "default" : "outline"}
-                      size="sm"
-                      onClick={() => setTheme("dark")}
-                      className="flex-1"
-                    >
-                      {t("profile.dark")}
                     </Button>
                   </div>
                 </div>
@@ -5426,8 +5536,8 @@ export default function ReportsPage() {
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C] dark:text-[#3B5BDB]" />
-        <span className="ml-2 text-sm text-[#5B6472] dark:text-[#9AA3B2]">{t("common.loading")}</span>
+        <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C]" />
+        <span className="ml-2 text-sm text-[#5B6472]">{t("common.loading")}</span>
       </div>
     );
   }
@@ -5437,11 +5547,11 @@ export default function ReportsPage() {
       {/* Header Halaman */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-[#111827] dark:text-[#F2F4F8] flex items-center gap-2">
-            <FileBarChart2 className="h-5 w-5 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+          <h1 className="text-xl font-bold tracking-tight text-[#111827] flex items-center gap-2">
+            <FileBarChart2 className="h-5 w-5 text-[#1B3A8C]" />
             {t("reports.title")}
           </h1>
-          <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+          <p className="text-xs text-[#5B6472]">
             {t("reports.subtitle")}
           </p>
         </div>
@@ -5464,52 +5574,52 @@ export default function ReportsPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {/* Jumlah Tempahan */}
         <Card className="p-4">
-          <div className="flex items-center justify-between text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+          <div className="flex items-center justify-between text-xs text-[#5B6472]">
             <span>{t("reports.totalBookings")}</span>
-            <TrendingUp className="h-4 w-4 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+            <TrendingUp className="h-4 w-4 text-[#1B3A8C]" />
           </div>
-          <p className="mt-2 text-2xl font-bold text-[#111827] dark:text-[#F2F4F8]">
+          <p className="mt-2 text-2xl font-bold text-[#111827]">
             {data?.totalBookings || 0}
           </p>
-          <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2] mt-0.5">Keseluruhan tempahan</p>
+          <p className="text-[11px] text-[#5B6472] mt-0.5">Keseluruhan tempahan</p>
         </Card>
 
         {/* Kadar Double-Booking (Patut 0% selepas sistem dibina) */}
-        <Card className="p-4 border-emerald-300 dark:border-emerald-800">
-          <div className="flex items-center justify-between text-xs text-emerald-800 dark:text-emerald-300">
+        <Card className="p-4 border-emerald-300">
+          <div className="flex items-center justify-between text-xs text-emerald-800">
             <span>{t("reports.doubleBookingRate")}</span>
-            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
           </div>
-          <p className="mt-2 text-2xl font-bold text-emerald-700 dark:text-emerald-400">
+          <p className="mt-2 text-2xl font-bold text-emerald-700">
             {data?.doubleBookingCount || 0}%
           </p>
-          <p className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-0.5 font-medium">
+          <p className="text-[11px] text-emerald-600 mt-0.5 font-medium">
             {t("reports.targetZero")}
           </p>
         </Card>
 
         {/* Purata Masa Kelulusan */}
         <Card className="p-4">
-          <div className="flex items-center justify-between text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+          <div className="flex items-center justify-between text-xs text-[#5B6472]">
             <span>{t("reports.avgApprovalTime")}</span>
             <Clock className="h-4 w-4 text-[#F5A800]" />
           </div>
-          <p className="mt-2 text-2xl font-bold text-[#111827] dark:text-[#F2F4F8]">
+          <p className="mt-2 text-2xl font-bold text-[#111827]">
             {data?.avgApprovalHours || 0} <span className="text-sm font-normal text-[#5B6472]">jam</span>
           </p>
-          <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2] mt-0.5">Dari permohonan ke keputusan</p>
+          <p className="text-[11px] text-[#5B6472] mt-0.5">Dari permohonan ke keputusan</p>
         </Card>
 
         {/* Kadar Pembatalan */}
         <Card className="p-4">
-          <div className="flex items-center justify-between text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+          <div className="flex items-center justify-between text-xs text-[#5B6472]">
             <span>{t("reports.cancellationRate")}</span>
             <XCircle className="h-4 w-4 text-red-500" />
           </div>
-          <p className="mt-2 text-2xl font-bold text-[#111827] dark:text-[#F2F4F8]">
+          <p className="mt-2 text-2xl font-bold text-[#111827]">
             {data?.cancelRate || 0}%
           </p>
-          <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2] mt-0.5">Batal & permohonan batal</p>
+          <p className="text-[11px] text-[#5B6472] mt-0.5">Batal & permohonan batal</p>
         </Card>
       </div>
 
@@ -5528,12 +5638,12 @@ export default function ReportsPage() {
             ) : (
               <div className="space-y-3 text-xs">
                 {data.mostUsedResources.map((res, idx) => (
-                  <div key={idx} className="flex items-center justify-between border-b border-[#E2E5EC] pb-2 dark:border-[#2A2F45]">
+                  <div key={idx} className="flex items-center justify-between border-b border-[#E2E5EC] pb-2">
                     <div className="flex items-center gap-2">
                       <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#1B3A8C] text-[10px] font-bold text-white">
                         {idx + 1}
                       </span>
-                      <span className="font-semibold text-[#111827] dark:text-[#F2F4F8]">{res.resourceName}</span>
+                      <span className="font-semibold text-[#111827]">{res.resourceName}</span>
                     </div>
                     <Badge variant="outline">{res.count} kali tempahan</Badge>
                   </div>
@@ -5557,9 +5667,9 @@ export default function ReportsPage() {
             ) : (
               <div className="space-y-3 text-xs">
                 {data.bookingsByMonth.map((m, idx) => (
-                  <div key={idx} className="flex items-center justify-between border-b border-[#E2E5EC] pb-2 dark:border-[#2A2F45]">
+                  <div key={idx} className="flex items-center justify-between border-b border-[#E2E5EC] pb-2">
                     <span className="font-mono font-medium">{m.month}</span>
-                    <span className="font-bold text-[#1B3A8C] dark:text-[#3B5BDB]">{m.count} tempahan</span>
+                    <span className="font-bold text-[#1B3A8C]">{m.count} tempahan</span>
                   </div>
                 ))}
               </div>
@@ -5628,11 +5738,11 @@ export default function ResourcesPage() {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-xl font-bold tracking-tight text-[#111827] dark:text-[#F2F4F8] flex items-center gap-2">
-          <Layers className="h-5 w-5 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+        <h1 className="text-xl font-bold tracking-tight text-[#111827] flex items-center gap-2">
+          <Layers className="h-5 w-5 text-[#1B3A8C]" />
           {t("resource.title")}
         </h1>
-        <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+        <p className="text-xs text-[#5B6472]">
           {t("resource.subtitle")}
         </p>
       </div>
@@ -5648,11 +5758,11 @@ export default function ResourcesPage() {
       {/* Grid Kad Sumber */}
       {loading ? (
         <div className="flex h-56 items-center justify-center">
-          <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C] dark:text-[#3B5BDB]" />
-          <span className="ml-2 text-sm text-[#5B6472] dark:text-[#9AA3B2]">{t("common.loading")}</span>
+          <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C]" />
+          <span className="ml-2 text-sm text-[#5B6472]">{t("common.loading")}</span>
         </div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-[#E2E5EC] bg-white p-12 text-center text-xs text-[#5B6472] dark:border-[#2A2F45] dark:bg-[#1A1E2E] dark:text-[#9AA3B2]">
+        <div className="rounded-lg border border-dashed border-[#E2E5EC] bg-white p-12 text-center text-xs text-[#5B6472]">
           Tiada sumber dijumpai padan dengan carian.
         </div>
       ) : (
@@ -5691,10 +5801,12 @@ export default function ResourcesPage() {
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { ms as msLocale, enUS } from "date-fns/locale";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { getMyWaitingList, claimWaitingList, leaveWaitingList } from "@/actions/waiting-list";
+import { createClient } from "@/lib/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -5702,6 +5814,7 @@ import { Clock, DoorOpen, Laptop, CheckCircle2, AlertCircle, Loader2, ArrowRight
 
 export default function WaitingListPage() {
   const { t, locale } = useI18n();
+  const router = useRouter();
   const dateLocale = locale === "ms" ? msLocale : enUS;
 
   const [waitingItems, setWaitingItems] = useState<any[]>([]);
@@ -5717,7 +5830,19 @@ export default function WaitingListPage() {
   };
 
   useEffect(() => {
-    fetchWaiting();
+    async function checkRole() {
+      const supabase = createClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+        if (profile?.role === "admin" || profile?.role === "it_admin") {
+          router.replace("/admin/approvals");
+          return;
+        }
+      }
+      fetchWaiting();
+    }
+    checkRole();
   }, []);
 
   const handleClaim = async (id: string) => {
@@ -5750,11 +5875,11 @@ export default function WaitingListPage() {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-xl font-bold tracking-tight text-[#111827] dark:text-[#F2F4F8] flex items-center gap-2">
-          <Clock className="h-5 w-5 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+        <h1 className="text-xl font-bold tracking-tight text-[#111827] flex items-center gap-2">
+          <Clock className="h-5 w-5 text-[#1B3A8C]" />
           {t("waitingList.title")}
         </h1>
-        <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+        <p className="text-xs text-[#5B6472]">
           {t("waitingList.subtitle")}
         </p>
       </div>
@@ -5763,14 +5888,14 @@ export default function WaitingListPage() {
         <div
           className={`flex items-center gap-2 rounded-md border p-3 text-xs ${
             feedback.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
-              : "border-red-200 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-red-200 bg-red-50 text-red-800"
           }`}
         >
           {feedback.type === "success" ? (
-            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
           ) : (
-            <AlertCircle className="h-4 w-4 text-red-600 dark:text-red-400" />
+            <AlertCircle className="h-4 w-4 text-red-600" />
           )}
           <span>{feedback.message}</span>
         </div>
@@ -5786,11 +5911,11 @@ export default function WaitingListPage() {
         <CardContent>
           {loading ? (
             <div className="flex h-40 items-center justify-center">
-              <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C] dark:text-[#3B5BDB]" />
-              <span className="ml-2 text-sm text-[#5B6472] dark:text-[#9AA3B2]">{t("common.loading")}</span>
+              <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C]" />
+              <span className="ml-2 text-sm text-[#5B6472]">{t("common.loading")}</span>
             </div>
           ) : waitingItems.length === 0 ? (
-            <div className="p-8 text-center text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+            <div className="p-8 text-center text-xs text-[#5B6472]">
               Tiada permohonan senarai menunggu aktif pada masa ini.
             </div>
           ) : (
@@ -5805,13 +5930,13 @@ export default function WaitingListPage() {
                     key={item.id}
                     className={`flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between ${
                       isNotified
-                        ? "border-amber-400 bg-amber-50/60 dark:border-amber-700 dark:bg-amber-950/40"
-                        : "border-[#E2E5EC] bg-white dark:border-[#2A2F45] dark:bg-[#1A1E2E]"
+                        ? "border-amber-400 bg-amber-50/60"
+                        : "border-[#E2E5EC] bg-white"
                     }`}
                   >
                     <div className="space-y-1 text-xs">
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-[#111827] dark:text-[#F2F4F8]">
+                        <span className="font-bold text-[#111827]">
                           {item.resources?.name}
                         </span>
                         <Badge variant={isNotified ? "pending" : "outline"} className="text-[10px]">
@@ -5819,12 +5944,12 @@ export default function WaitingListPage() {
                         </Badge>
                       </div>
 
-                      <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2]">
+                      <p className="text-[11px] text-[#5B6472]">
                         Slot Dihasratkan: {format(start, "d MMM yyyy, HH:mm", { locale: dateLocale })} - {format(end, "HH:mm")}
                       </p>
 
                       {isNotified && item.expires_at && (
-                        <p className="text-xs font-semibold text-amber-900 dark:text-amber-200">
+                        <p className="text-xs font-semibold text-amber-900">
                           Tamat Tuntutan 2 Jam: {format(new Date(item.expires_at), "HH:mm")} (Sila tuntut sebelum tamat!)
                         </p>
                       )}
@@ -5906,37 +6031,6 @@ export default function WaitingListPage() {
 
     --radius: 0.5rem;
   }
-
-  .dark {
-    --background: 231 36% 9%; /* #0F1220 */
-    --foreground: 220 20% 96%; /* #F2F4F8 */
-
-    --card: 229 28% 14%; /* #1A1E2E */
-    --card-foreground: 220 20% 96%;
-
-    --popover: 229 28% 14%;
-    --popover-foreground: 220 20% 96%;
-
-    --primary: 228 68% 55%; /* #3B5BDB - Biru RAC Dark */
-    --primary-foreground: 0 0% 100%;
-    --primary-hover: 228 68% 48%;
-
-    --secondary: 229 24% 20%;
-    --secondary-foreground: 220 20% 96%;
-
-    --muted: 229 24% 18%;
-    --muted-foreground: 219 14% 65%; /* #9AA3B2 */
-
-    --accent: 43 100% 60%; /* #FFC531 - Kuning RAC Dark */
-    --accent-foreground: 231 36% 9%;
-
-    --destructive: 0 62% 30%;
-    --destructive-foreground: 0 0% 98%;
-
-    --border: 229 24% 22%; /* #2A2F45 */
-    --input: 229 24% 22%;
-    --ring: 228 68% 55%;
-  }
 }
 
 @layer base {
@@ -5957,7 +6051,6 @@ export default function WaitingListPage() {
 ```typescript
 import type { Metadata } from "next";
 import "./globals.css";
-import { ThemeProvider } from "@/components/providers/theme-provider";
 import { I18nProvider } from "@/components/providers/i18n-provider";
 import { cookies } from "next/headers";
 import type { Locale } from "@/lib/i18n";
@@ -5979,12 +6072,10 @@ export default function RootLayout({
 
   return (
     <html lang={initialLocale} suppressHydrationWarning>
-      <body className="min-h-screen bg-white font-sans text-[#111827] antialiased dark:bg-[#0F1220] dark:text-[#F2F4F8]">
-        <ThemeProvider defaultTheme="light">
-          <I18nProvider initialLocale={initialLocale}>
-            {children}
-          </I18nProvider>
-        </ThemeProvider>
+      <body className="min-h-screen bg-[#F4F5F7] font-sans text-[#111827] antialiased">
+        <I18nProvider initialLocale={initialLocale}>
+          {children}
+        </I18nProvider>
       </body>
     </html>
   );
@@ -6006,7 +6097,18 @@ export default async function HomePage() {
   if (!user) {
     redirect("/login");
   } else {
-    redirect("/calendar");
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", user.id)
+      .single();
+
+    // Staf biasa ke Kalendar, Admin & IT Admin ke Kelulusan Tempahan
+    if (profile?.role === "admin" || profile?.role === "it_admin") {
+      redirect("/admin/approvals");
+    } else {
+      redirect("/calendar");
+    }
   }
 }
 
@@ -6076,7 +6178,7 @@ pause
 ```typescript
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { format } from "date-fns";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { createBooking } from "@/actions/bookings";
@@ -6138,6 +6240,36 @@ export function BookingDrawer({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successCode, setSuccessCode] = useState<string | null>(null);
 
+  // Selaraskan state setiap kali drawer dibuka atau slot/tarikh/sumber berubah
+  useEffect(() => {
+    if (isOpen) {
+      const formatted = format(initialDate, "yyyy-MM-dd");
+      const sHourStr = `${initialHour.toString().padStart(2, "0")}:00`;
+      const nextHour = Math.min(initialHour + 1, 18);
+      const eHourStr = `${nextHour.toString().padStart(2, "0")}:00`;
+
+      setDate(formatted);
+      setStartTime(sHourStr);
+      setEndTime(eHourStr);
+
+      if (initialResourceId && rooms.some((r) => r.id === initialResourceId)) {
+        setSelectedRoomId(initialResourceId);
+        setSelectedEquipments([]);
+      } else if (initialResourceId && equipments.some((e) => e.id === initialResourceId)) {
+        setSelectedRoomId("");
+        setSelectedEquipments([initialResourceId]);
+      } else {
+        setSelectedRoomId("");
+        setSelectedEquipments([]);
+      }
+
+      setTitle("");
+      setPurpose("");
+      setErrorMsg(null);
+      setSuccessCode(null);
+    }
+  }, [isOpen, initialDate, initialHour, initialResourceId]);
+
   if (!isOpen) return null;
 
   const toggleEquipment = (id: string) => {
@@ -6189,14 +6321,14 @@ export function BookingDrawer({
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-none transition-opacity">
-      <div className="relative flex h-full w-full max-w-[460px] flex-col border-l border-[#E2E5EC] bg-white shadow-xl dark:border-[#2A2F45] dark:bg-[#1A1E2E]">
+      <div className="relative flex h-full w-full max-w-[460px] flex-col border-l border-[#E2E5EC] bg-white shadow-xl">
         {/* Header Drawer */}
-        <div className="flex items-center justify-between border-b border-[#E2E5EC] p-4 dark:border-[#2A2F45]">
+        <div className="flex items-center justify-between border-b border-[#E2E5EC] p-4">
           <div>
-            <h2 className="text-base font-bold text-[#111827] dark:text-[#F2F4F8]">
+            <h2 className="text-base font-bold text-[#111827]">
               {t("booking.newTitle")}
             </h2>
-            <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2]">
+            <p className="text-[11px] text-[#5B6472]">
               {t("booking.newSubtitle")}
             </p>
           </div>
@@ -6208,25 +6340,25 @@ export function BookingDrawer({
         {/* Kandungan Borang */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
           {errorMsg && (
-            <div className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
-              <AlertCircle className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400 mt-0.5" />
+            <div className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-red-800">
+              <AlertCircle className="h-4 w-4 shrink-0 text-red-600 mt-0.5" />
               <span>{errorMsg}</span>
             </div>
           )}
 
           {successCode ? (
-            <div className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50 p-5 text-center dark:border-emerald-800 dark:bg-emerald-950/40">
-              <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600 dark:text-emerald-400" />
-              <h3 className="text-sm font-bold text-emerald-900 dark:text-emerald-200">
+            <div className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50 p-5 text-center">
+              <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600" />
+              <h3 className="text-sm font-bold text-emerald-900">
                 Tempahan Berjaya Dihantar!
               </h3>
-              <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+              <p className="text-xs text-[#5B6472]">
                 Nombor Rujukan Tempahan Anda:
               </p>
               <div className="inline-block rounded-md bg-[#1B3A8C] px-3 py-1.5 font-mono text-sm font-bold text-white">
                 {successCode}
               </div>
-              <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2] mt-2">
+              <p className="text-[11px] text-[#5B6472] mt-2">
                 Permohonan telah dihantar kepada Pentadbir RAC untuk disemak dan diluluskan.
               </p>
               <Button onClick={onClose} className="w-full mt-4 bg-[#1B3A8C] hover:bg-[#142A66] text-white">
@@ -6294,15 +6426,15 @@ export function BookingDrawer({
               </div>
 
               {/* Pilihan Bilik Mesyuarat (0 atau 1) */}
-              <div className="space-y-1.5 pt-2 border-t border-[#E2E5EC] dark:border-[#2A2F45]">
-                <div className="flex items-center gap-1.5 font-semibold text-[#111827] dark:text-[#F2F4F8]">
-                  <DoorOpen className="h-4 w-4 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+              <div className="space-y-1.5 pt-2 border-t border-[#E2E5EC]">
+                <div className="flex items-center gap-1.5 font-semibold text-[#111827]">
+                  <DoorOpen className="h-4 w-4 text-[#1B3A8C]" />
                   <span>{t("booking.roomSelection")}</span>
                 </div>
                 <select
                   value={selectedRoomId}
                   onChange={(e) => setSelectedRoomId(e.target.value)}
-                  className="w-full rounded-md border border-[#E2E5EC] bg-white p-2 text-xs text-[#111827] focus:outline-none focus:ring-1 focus:ring-[#1B3A8C] dark:border-[#2A2F45] dark:bg-[#1A1E2E] dark:text-[#F2F4F8]"
+                  className="w-full rounded-md border border-[#E2E5EC] bg-white p-2 text-xs text-[#111827] focus:outline-none focus:ring-1 focus:ring-[#1B3A8C]"
                 >
                   <option value="">{t("booking.noRoom")}</option>
                   {rooms.map((rm) => (
@@ -6314,18 +6446,18 @@ export function BookingDrawer({
               </div>
 
               {/* Pilihan Peralatan IT (0 atau banyak) */}
-              <div className="space-y-1.5 pt-2 border-t border-[#E2E5EC] dark:border-[#2A2F45]">
-                <div className="flex items-center gap-1.5 font-semibold text-[#111827] dark:text-[#F2F4F8]">
-                  <Laptop className="h-4 w-4 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+              <div className="space-y-1.5 pt-2 border-t border-[#E2E5EC]">
+                <div className="flex items-center gap-1.5 font-semibold text-[#111827]">
+                  <Laptop className="h-4 w-4 text-[#1B3A8C]" />
                   <span>{t("booking.equipmentSelection")}</span>
                 </div>
-                <div className="space-y-2 rounded-md border border-[#E2E5EC] p-2.5 dark:border-[#2A2F45]">
+                <div className="space-y-2 rounded-md border border-[#E2E5EC] p-2.5">
                   {equipments.map((eq) => {
                     const isChecked = selectedEquipments.includes(eq.id);
                     return (
                       <label
                         key={eq.id}
-                        className="flex cursor-pointer items-center justify-between rounded p-1.5 hover:bg-[#F4F5F7] dark:hover:bg-[#24293D]"
+                        className="flex cursor-pointer items-center justify-between rounded p-1.5 hover:bg-[#F4F5F7]"
                       >
                         <div className="flex items-center gap-2">
                           <input
@@ -6356,7 +6488,7 @@ export function BookingDrawer({
                   placeholder={t("booking.purposePlaceholder")}
                   value={purpose}
                   onChange={(e) => setPurpose(e.target.value)}
-                  className="w-full rounded-md border border-[#E2E5EC] p-2 text-xs text-[#111827] focus:outline-none focus:ring-1 focus:ring-[#1B3A8C] dark:border-[#2A2F45] dark:bg-[#1A1E2E] dark:text-[#F2F4F8]"
+                  className="w-full rounded-md border border-[#E2E5EC] p-2 text-xs text-[#111827] focus:outline-none focus:ring-1 focus:ring-[#1B3A8C]"
                 />
               </div>
 
@@ -6414,7 +6546,7 @@ import { useI18n } from "@/components/providers/i18n-provider";
 import { getCalendarWeek } from "@/actions/resources";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Clock, Plus, Loader2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, Loader2 } from "lucide-react";
 
 interface CalendarViewProps {
   resources: any[];
@@ -6528,7 +6660,7 @@ export function CalendarView({
   return (
     <div className="space-y-4">
       {/* Bar Kawalan Atas: Navigasi Tarikh, Pilihan View, & Filter Sumber */}
-      <div className="flex flex-col gap-3 rounded-lg border border-[#E2E5EC] bg-white p-3 dark:border-[#2A2F45] dark:bg-[#1A1E2E] sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-lg border border-[#E2E5EC] bg-white p-3 shadow-xs sm:flex-row sm:items-center sm:justify-between">
         {/* Butang Navigasi Tarikh */}
         <div className="flex items-center gap-1.5 sm:gap-2">
           <Button variant="outline" size="sm" onClick={handleToday} className="h-8 text-xs font-semibold px-2.5">
@@ -6542,7 +6674,7 @@ export function CalendarView({
               <ChevronRight className="h-4 w-4" />
             </Button>
           </div>
-          <span className="text-xs font-bold text-[#111827] dark:text-[#F2F4F8] ml-1">
+          <span className="text-xs font-bold text-[#111827] ml-1">
             {format(currentDate, "MMMM yyyy", { locale: dateLocale })}
           </span>
           {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#1B3A8C] ml-2" />}
@@ -6553,9 +6685,15 @@ export function CalendarView({
           <select
             value={selectedResource}
             onChange={(e) => setSelectedResource(e.target.value)}
-            className="h-8 max-w-[200px] truncate rounded-md border border-[#E2E5EC] bg-white px-2 text-xs text-[#111827] focus:outline-none focus:ring-1 focus:ring-[#1B3A8C] dark:border-[#2A2F45] dark:bg-[#1A1E2E] dark:text-[#F2F4F8]"
+            className="h-8 max-w-[220px] truncate rounded-md border border-[#E2E5EC] bg-white px-2 text-xs text-[#111827] focus:outline-none focus:ring-1 focus:ring-[#1B3A8C]"
           >
-            <option value="all">{t("calendar.allRooms")}</option>
+            <option value="all">
+              {userRole === "admin"
+                ? "Semua 10 Bilik Mesyuarat"
+                : userRole === "it_admin"
+                ? "Semua Peralatan IT"
+                : t("calendar.allRooms")}
+            </option>
             {resources.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.name} ({r.type === "meeting_room" ? `${r.capacity} pax` : `${r.total_quantity} unit`})
@@ -6563,14 +6701,14 @@ export function CalendarView({
             ))}
           </select>
 
-          <div className="flex rounded-md border border-[#E2E5EC] bg-[#F4F5F7] p-0.5 dark:border-[#2A2F45] dark:bg-[#24293D]">
+          <div className="flex rounded-md border border-[#E2E5EC] bg-[#F4F5F7] p-0.5">
             <Button
               type="button"
               size="sm"
               variant={view === "week" ? "default" : "ghost"}
               onClick={() => setView("week")}
               className={`h-7 px-2.5 text-xs font-medium ${
-                view === "week" ? "bg-[#1B3A8C] text-white" : ""
+                view === "week" ? "bg-[#1B3A8C] text-white shadow-xs" : "text-[#5B6472]"
               }`}
             >
               {t("calendar.weekView")}
@@ -6581,7 +6719,7 @@ export function CalendarView({
               variant={view === "day" ? "default" : "ghost"}
               onClick={() => setView("day")}
               className={`h-7 px-2.5 text-xs font-medium ${
-                view === "day" ? "bg-[#1B3A8C] text-white" : ""
+                view === "day" ? "bg-[#1B3A8C] text-white shadow-xs" : "text-[#5B6472]"
               }`}
             >
               {t("calendar.dayView")}
@@ -6592,7 +6730,7 @@ export function CalendarView({
               variant={view === "month" ? "default" : "ghost"}
               onClick={() => setView("month")}
               className={`h-7 px-2.5 text-xs font-medium ${
-                view === "month" ? "bg-[#1B3A8C] text-white" : ""
+                view === "month" ? "bg-[#1B3A8C] text-white shadow-xs" : "text-[#5B6472]"
               }`}
             >
               {t("calendar.monthView")}
@@ -6603,19 +6741,19 @@ export function CalendarView({
 
       {/* Paparan Kalendar (Mingguan / Harian / Bulanan) */}
       {view === "month" ? (
-        <div className="overflow-x-auto rounded-lg border border-[#E2E5EC] bg-white shadow-sm dark:border-[#2A2F45] dark:bg-[#1A1E2E]">
+        <div className="overflow-x-auto rounded-lg border border-[#E2E5EC] bg-white shadow-sm">
           <div className="min-w-[700px]">
             {/* Header 7 Hari */}
-            <div className="grid grid-cols-7 border-b border-[#E2E5EC] bg-[#F4F5F7] text-center text-xs font-semibold text-[#111827] dark:border-[#2A2F45] dark:bg-[#24293D] dark:text-[#F2F4F8]">
+            <div className="grid grid-cols-7 border-b border-[#E2E5EC] bg-[#F4F5F7] text-center text-xs font-semibold text-[#111827]">
               {["Isnin", "Selasa", "Rabu", "Khamis", "Jumaat", "Sabtu", "Ahad"].map((dayName, idx) => (
-                <div key={idx} className="p-2.5 border-r border-[#E2E5EC] last:border-r-0 dark:border-[#2A2F45]">
+                <div key={idx} className="p-2.5 border-r border-[#E2E5EC] last:border-r-0">
                   {dayName}
                 </div>
               ))}
             </div>
 
             {/* Grid Hari dalam Bulan */}
-            <div className="grid grid-cols-7 divide-x divide-y divide-[#E2E5EC] dark:divide-[#2A2F45]">
+            <div className="grid grid-cols-7 divide-x divide-y divide-[#E2E5EC]">
               {monthDays.map((day, dIdx) => {
                 const dayEvents = getEventsForDay(day);
                 const isCurrentMonth = isSameMonth(day, currentDate);
@@ -6628,16 +6766,16 @@ export function CalendarView({
                       setCurrentDate(day);
                       setView("day");
                     }}
-                    className={`min-h-[105px] p-2 cursor-pointer transition-colors hover:bg-[#F4F5F7]/80 dark:hover:bg-[#24293D]/50 ${
-                      !isCurrentMonth ? "opacity-35 bg-gray-50/50 dark:bg-black/20" : ""
-                    } ${today ? "bg-blue-50/40 dark:bg-blue-950/25" : ""}`}
+                    className={`min-h-[105px] p-2 cursor-pointer transition-colors hover:bg-[#F4F5F7]/80 ${
+                      !isCurrentMonth ? "opacity-35 bg-gray-50/50" : ""
+                    } ${today ? "bg-blue-50/40" : ""}`}
                   >
                     <div className="flex items-center justify-between mb-1.5">
                       <span
                         className={`text-xs font-semibold inline-flex h-6 w-6 items-center justify-center rounded-full ${
                           today
-                            ? "bg-[#1B3A8C] text-white dark:bg-[#3B5BDB]"
-                            : "text-[#111827] dark:text-[#F2F4F8]"
+                            ? "bg-[#1B3A8C] text-white"
+                            : "text-[#111827]"
                         }`}
                       >
                         {format(day, "d")}
@@ -6645,7 +6783,7 @@ export function CalendarView({
                       {dayEvents.length > 0 && (
                         <Badge
                           variant="secondary"
-                          className="text-[9px] px-1 py-0 h-4 font-normal text-[#5B6472] dark:text-[#9AA3B2]"
+                          className="text-[9px] px-1 py-0 h-4 font-normal text-[#5B6472]"
                         >
                           {dayEvents.length} tempahan
                         </Badge>
@@ -6659,8 +6797,8 @@ export function CalendarView({
                           key={evIdx}
                           className={`truncate rounded px-1 py-0.5 text-[10px] ${
                             ev.isOwner
-                              ? "bg-blue-100 text-[#1B3A8C] font-semibold dark:bg-blue-900/60 dark:text-blue-200"
-                              : "bg-gray-100 text-[#5B6472] dark:bg-gray-800 dark:text-gray-300"
+                              ? "bg-blue-100 text-[#1B3A8C] font-semibold border border-[#1B3A8C]/30"
+                              : "bg-gray-100 text-[#5B6472] border border-gray-200"
                           }`}
                         >
                           <span className="font-mono text-[9px]">{format(new Date(ev.startAt), "HH:mm")}</span>{" "}
@@ -6668,13 +6806,13 @@ export function CalendarView({
                             {ev.isOwner
                               ? `★ ${ev.title}`
                               : userRole === "admin" || userRole === "it_admin"
-                              ? ev.resourceName
+                              ? ev.title
                               : t("common.busy")}
                           </span>
                         </div>
                       ))}
                       {dayEvents.length > 2 && (
-                        <div className="text-[9px] text-[#5B6472] dark:text-[#9AA3B2] pl-1 font-medium">
+                        <div className="text-[9px] text-[#5B6472] pl-1 font-medium">
                           +{dayEvents.length - 2} lagi...
                         </div>
                       )}
@@ -6686,39 +6824,39 @@ export function CalendarView({
           </div>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-[#E2E5EC] bg-white shadow-sm dark:border-[#2A2F45] dark:bg-[#1A1E2E]">
+        <div className="overflow-x-auto rounded-lg border border-[#E2E5EC] bg-white shadow-sm">
           <table className={`w-full border-collapse text-xs ${view === "week" ? "min-w-[680px]" : "min-w-full"}`}>
             <thead>
-              <tr className="border-b border-[#E2E5EC] bg-[#F4F5F7] dark:border-[#2A2F45] dark:bg-[#24293D]">
-                <th className="w-16 border-r border-[#E2E5EC] p-2.5 text-center font-semibold text-[#5B6472] dark:border-[#2A2F45] dark:text-[#9AA3B2]">
+              <tr className="border-b border-[#E2E5EC] bg-[#F4F5F7]">
+                <th className="w-16 border-r border-[#E2E5EC] p-2.5 text-center font-semibold text-[#5B6472]">
                   {t("calendar.timeSlot")}
                 </th>
                 {view === "week"
                   ? weekDays.map((day, idx) => (
                       <th
                         key={idx}
-                        className="border-r border-[#E2E5EC] p-2.5 text-center font-semibold text-[#111827] dark:border-[#2A2F45] dark:text-[#F2F4F8]"
+                        className="border-r border-[#E2E5EC] p-2.5 text-center font-semibold text-[#111827]"
                       >
                         <div>{format(day, "EEEE", { locale: dateLocale })}</div>
-                        <div className="text-[11px] font-normal text-[#5B6472] dark:text-[#9AA3B2]">
+                        <div className="text-[11px] font-normal text-[#5B6472]">
                           {format(day, "d MMM")}
                         </div>
                       </th>
                     ))
                   : (
-                      <th className="p-2.5 text-center font-semibold text-[#111827] dark:text-[#F2F4F8]">
+                      <th className="p-2.5 text-center font-semibold text-[#111827]">
                         <div>{format(currentDate, "EEEE, d MMMM yyyy", { locale: dateLocale })}</div>
                       </th>
                     )}
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E2E5EC] dark:divide-[#2A2F45]">
+            <tbody className="divide-y divide-[#E2E5EC]">
               {hours.map((hour) => {
                 const timeLabel = `${hour.toString().padStart(2, "0")}:00`;
                 return (
                   <tr key={hour} className="h-14">
                     {/* Kolum Label Masa */}
-                    <td className="border-r border-[#E2E5EC] p-2 text-center font-mono text-[11px] font-medium text-[#5B6472] dark:border-[#2A2F45] dark:text-[#9AA3B2]">
+                    <td className="border-r border-[#E2E5EC] p-2 text-center font-mono text-[11px] font-medium text-[#5B6472]">
                       {timeLabel}
                     </td>
 
@@ -6726,26 +6864,29 @@ export function CalendarView({
                     {(view === "week" ? weekDays : [currentDate]).map((day, dIdx) => {
                       const event = getEventForSlot(day, hour);
 
+                      // 1. Slot Terisi / Sibuk
                       if (event) {
                         return (
                           <td
                             key={dIdx}
                             onClick={() => onBusyClick && onBusyClick(event)}
-                            className={`cursor-pointer border-r border-[#E2E5EC] p-1.5 transition-colors dark:border-[#2A2F45] ${
+                            className={`border-r border-[#E2E5EC] p-1.5 transition-colors ${
+                              onBusyClick ? "cursor-pointer" : ""
+                            } ${
                               event.isOwner
-                                ? "bg-blue-50/80 hover:bg-blue-100/90 dark:bg-blue-950/40"
-                                : "bg-[#F3F4F6] hover:bg-gray-200/80 dark:bg-[#24293D] dark:hover:bg-[#2A2F45]"
+                                ? "bg-blue-50/90 hover:bg-blue-100/90"
+                                : "bg-[#F4F5F7] hover:bg-gray-200/70"
                             }`}
                           >
                             <div
-                              className={`h-full rounded border p-1 text-[11px] ${
+                              className={`h-full rounded border p-1 text-[11px] shadow-xs ${
                                 event.isOwner
-                                  ? "border-[#1B3A8C] text-[#1B3A8C] dark:border-[#3B5BDB] dark:text-[#3B5BDB]"
-                                  : "border-gray-300 text-[#5B6472] dark:border-gray-700 dark:text-[#9AA3B2]"
+                                  ? "border-[#1B3A8C] bg-white text-[#1B3A8C]"
+                                  : "border-[#E2E5EC] bg-white text-[#5B6472]"
                               }`}
                             >
-                              <div className="flex items-center justify-between">
-                                <span className="font-bold truncate">
+                              <div className="flex items-center justify-between gap-1">
+                                <span className={`font-bold truncate ${event.isOwner ? "text-[#1B3A8C]" : "text-[#111827]"}`}>
                                   {event.isOwner
                                     ? `★ ${event.title}`
                                     : userRole === "admin" || userRole === "it_admin"
@@ -6753,13 +6894,13 @@ export function CalendarView({
                                     : t("common.busy")}
                                 </span>
                                 <Badge
-                                  variant={event.status === "approved" ? "approved" : "pending"}
-                                  className="text-[9px] py-0 px-1"
+                                  variant={event.isOwner ? "rac" : event.status === "approved" ? "approved" : "pending"}
+                                  className="text-[9px] py-0 px-1 shrink-0"
                                 >
-                                  {t(`statuses.${event.status}`)}
+                                  {event.isOwner ? "Tempahan Anda" : t(`statuses.${event.status}`)}
                                 </Badge>
                               </div>
-                              <div className="mt-0.5 truncate text-[10px] text-[#5B6472] dark:text-[#9AA3B2]">
+                              <div className="mt-0.5 truncate text-[10px] text-[#5B6472]">
                                 {event.resourceName}
                                 {event.bookerName ? ` • ${event.bookerName}` : ""}
                               </div>
@@ -6768,19 +6909,38 @@ export function CalendarView({
                         );
                       }
 
+                      // 2. Slot Kosong: Hanya 'staff' boleh klik untuk tempah, Pentadbir view-only
                       return (
                         <td
                           key={dIdx}
-                          onClick={() =>
-                            onSlotClick(day, hour, 0, selectedResource !== "all" ? selectedResource : undefined)
-                          }
-                          className="group cursor-pointer border-r border-[#E2E5EC] p-1 hover:bg-[#F4F5F7]/80 dark:border-[#2A2F45] dark:hover:bg-[#24293D]/50"
+                          onClick={() => {
+                            if (userRole === "staff") {
+                              onSlotClick(day, hour, 0, selectedResource !== "all" ? selectedResource : undefined);
+                            }
+                          }}
+                          className={`border-r border-[#E2E5EC] p-1 transition-colors ${
+                            userRole === "staff"
+                              ? "group cursor-pointer hover:bg-blue-50/50"
+                              : "cursor-default bg-white"
+                          }`}
                         >
-                          <div className="flex h-full items-center justify-center rounded border border-dashed border-transparent group-hover:border-[#1B3A8C]/40 group-hover:bg-white dark:group-hover:bg-[#1A1E2E]">
-                            <span className="hidden text-[10px] text-[#1B3A8C] font-medium group-hover:flex items-center gap-1 dark:text-[#3B5BDB]">
-                              <Plus className="h-3 w-3" />
-                              {t("common.free")}
-                            </span>
+                          <div
+                            className={`flex h-full items-center justify-center rounded border border-dashed transition-all ${
+                              userRole === "staff"
+                                ? "border-transparent group-hover:border-[#1B3A8C]/50 group-hover:bg-white"
+                                : "border-gray-100"
+                            }`}
+                          >
+                            {userRole === "staff" ? (
+                              <span className="hidden text-[10px] text-[#1B3A8C] font-semibold group-hover:flex items-center gap-1">
+                                <Plus className="h-3 w-3" />
+                                {t("common.free")} (Tempah)
+                              </span>
+                            ) : (
+                              <span className="text-[10px] text-gray-300 font-normal select-none">
+                                {t("common.free")}
+                              </span>
+                            )}
                           </div>
                         </td>
                       );
@@ -6825,7 +6985,6 @@ import {
 } from "lucide-react";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { LanguageToggle } from "./language-toggle";
-import { ThemeToggle } from "./theme-toggle";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -6858,12 +7017,15 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
     await signOutStaff();
   };
 
+  const userRole = user?.role || "staff";
+
+  // Menu staf vs pentadbir (Pemisahan Peranan)
   const navItems = [
-    { title: t("nav.calendar"), href: "/calendar", icon: CalendarDays },
-    { title: t("nav.myBookings"), href: "/bookings", icon: BookmarkCheck },
-    { title: t("nav.resources"), href: "/resources", icon: Layers },
-    { title: t("nav.waitingList"), href: "/waiting-list", icon: Clock },
-    { title: t("nav.notifications"), href: "/notifications", icon: Bell },
+    { title: t("nav.calendar"), href: "/calendar", icon: CalendarDays, roles: ["staff", "admin", "it_admin"] },
+    { title: t("nav.myBookings"), href: "/bookings", icon: BookmarkCheck, roles: ["staff"] },
+    { title: t("nav.resources"), href: "/resources", icon: Layers, roles: ["staff"] },
+    { title: t("nav.waitingList"), href: "/waiting-list", icon: Clock, roles: ["staff"] },
+    { title: t("nav.notifications"), href: "/notifications", icon: Bell, roles: ["staff", "admin", "it_admin"] },
   ];
 
   const adminItems = [
@@ -6873,25 +7035,25 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
     { title: t("nav.reports"), href: "/reports", icon: FileBarChart2, roles: ["admin", "it_admin"] },
   ];
 
-  const userRole = user?.role || "staff";
+  const filteredNav = navItems.filter((i) => i.roles.includes(userRole));
   const filteredAdmin = adminItems.filter((i) => i.roles.includes(userRole));
 
   return (
     <>
-      <header className="sticky top-0 z-40 flex h-16 w-full items-center justify-between border-b border-[#E2E5EC] bg-white px-3 sm:px-6 dark:border-[#2A2F45] dark:bg-[#1A1E2E]">
+      <header className="sticky top-0 z-40 flex h-16 w-full items-center justify-between border-b border-[#E2E5EC] bg-white px-3 sm:px-6 shadow-sm">
         {/* Bahagian Kiri: Hamburger Mobile & Logo RAC */}
         <div className="flex items-center gap-2 sm:gap-4">
           <Button
             variant="ghost"
             size="icon"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="h-9 w-9 md:hidden text-[#111827] dark:text-[#F2F4F8]"
+            className="h-9 w-9 md:hidden text-[#111827]"
             aria-label="Menu"
           >
             {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </Button>
 
-          <Link href="/calendar" className="flex items-center gap-2">
+          <Link href={userRole === "staff" ? "/calendar" : "/admin/approvals"} className="flex items-center gap-2">
             <div className="flex h-10 w-32 sm:w-36 items-center justify-center rounded bg-white px-1">
               <Image
                 src="/rac-logo.svg"
@@ -6903,7 +7065,7 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
               />
             </div>
           </Link>
-          <span className="hidden text-xs font-semibold text-[#5B6472] lg:inline dark:text-[#9AA3B2]">
+          <span className="hidden text-xs font-semibold text-[#5B6472] lg:inline">
             | {t("common.appName")}
           </span>
         </div>
@@ -6911,18 +7073,17 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
         {/* Bahagian Kanan: Utiliti & Profil */}
         <div className="flex items-center gap-2 sm:gap-3">
           <LanguageToggle />
-          <ThemeToggle />
 
           <Link href="/notifications">
             <Button
               variant="outline"
               size="icon"
-              className="relative h-8 w-8 rounded-md border-[#E2E5EC] bg-white text-[#5B6472] hover:text-[#111827] dark:border-[#2A2F45] dark:bg-[#1A1E2E] dark:text-[#9AA3B2] dark:hover:text-[#F2F4F8]"
+              className="relative h-8 w-8 rounded-md border-[#E2E5EC] bg-white text-[#5B6472] hover:text-[#111827] hover:border-[#CBD5E1]"
               aria-label={t("nav.notifications")}
             >
               <Bell className="h-4 w-4" />
               {unreadCount > 0 && (
-                <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#F5A800] px-1 text-[9px] font-bold text-black shadow-sm">
+                <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[10px] font-bold text-white shadow-sm animate-none">
                   {unreadCount > 9 ? "9+" : unreadCount}
                 </span>
               )}
@@ -6932,33 +7093,35 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
           {user ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button
-                  variant="outline"
-                  className="flex h-9 items-center gap-2 border-[#E2E5EC] bg-white px-2 text-xs font-medium dark:border-[#2A2F45] dark:bg-[#1A1E2E]"
+                <button
+                  className="flex items-center gap-2 rounded-full border border-[#E2E5EC] bg-white p-1 pr-2.5 text-left transition hover:bg-[#F4F5F7] focus:outline-none focus:ring-2 focus:ring-[#1B3A8C]/30"
+                  aria-label="Profil Pengguna"
                 >
-                  <div className="flex h-6 w-6 items-center justify-center rounded-full bg-[#1B3A8C] text-xs font-bold text-white dark:bg-[#3B5BDB]">
-                    {user.full_name?.charAt(0).toUpperCase() || "U"}
+                  <div className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1B3A8C] text-xs font-bold text-white">
+                    {user.full_name?.charAt(0).toUpperCase() || "S"}
                   </div>
-                  <span className="hidden max-w-[100px] truncate text-left sm:inline">
-                    {user.full_name}
-                  </span>
-                </Button>
+                  <div className="hidden sm:block text-left">
+                    <p className="text-xs font-semibold text-[#111827] leading-none truncate max-w-[120px]">
+                      {user.full_name || "Staf RAC"}
+                    </p>
+                    <p className="text-[10px] text-[#5B6472] leading-none mt-0.5 capitalize">
+                      {user.role === "admin" ? "Admin RAC" : user.role === "it_admin" ? "IT Admin" : "Staf RAC"}
+                    </p>
+                  </div>
+                </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56 text-xs">
-                <div className="px-2 py-1.5 text-left">
-                  <p className="font-semibold text-[#111827] dark:text-[#F2F4F8]">
-                    {user.full_name}
-                  </p>
-                  <p className="truncate text-[11px] text-[#5B6472] dark:text-[#9AA3B2]">
-                    {user.email}
-                  </p>
-                  <div className="mt-1.5 flex flex-wrap gap-1">
-                    <Badge variant="rac" className="text-[9px] py-0">
-                      {t(`roles.${user.role}`)}
+
+              <DropdownMenuContent align="end" className="w-56 text-xs bg-white border border-[#E2E5EC] shadow-md">
+                <div className="p-2">
+                  <p className="font-semibold text-xs text-[#111827]">{user.full_name}</p>
+                  <p className="text-[11px] text-[#5B6472] truncate">{user.email}</p>
+                  <div className="mt-1 flex items-center gap-1.5">
+                    <Badge variant="rac" className="text-[9px] uppercase px-1 py-0">
+                      {user.role === "admin" ? "Admin" : user.role === "it_admin" ? "IT Admin" : "Staff"}
                     </Badge>
                     <Badge
                       variant={user.status === "active" ? "approved" : "pending"}
-                      className="text-[9px] py-0"
+                      className="text-[9px] px-1 py-0"
                     >
                       {user.status === "active" ? t("auth.activeBadge") : t("auth.pendingBadge")}
                     </Badge>
@@ -6966,7 +7129,7 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
                 </div>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem asChild>
-                  <Link href="/profile" className="flex items-center gap-2 cursor-pointer">
+                  <Link href="/profile" className="flex items-center gap-2 cursor-pointer text-xs">
                     <User className="h-4 w-4 text-[#5B6472]" />
                     <span>{t("nav.profile")}</span>
                   </Link>
@@ -6974,7 +7137,7 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onClick={handleSignOut}
-                  className="flex items-center gap-2 text-red-600 focus:text-red-700 cursor-pointer"
+                  className="flex items-center gap-2 text-red-600 focus:text-red-700 cursor-pointer text-xs"
                 >
                   <LogOut className="h-4 w-4" />
                   <span>{t("nav.logout")}</span>
@@ -6993,11 +7156,11 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
 
       {/* Drawer Menu Navigasi Mudah Alih (Mobile Drawer) */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 md:hidden bg-black/40 backdrop-blur-none">
-          <div className="fixed inset-y-0 left-0 w-64 bg-white p-4 shadow-xl dark:bg-[#1A1E2E] flex flex-col justify-between">
+        <div className="fixed inset-0 z-50 md:hidden bg-black/40">
+          <div className="fixed inset-y-0 left-0 w-64 bg-white p-4 shadow-xl flex flex-col justify-between">
             <div className="space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-[#E2E5EC] dark:border-[#2A2F45]">
-                <span className="font-bold text-xs uppercase text-[#1B3A8C] dark:text-[#3B5BDB]">
+              <div className="flex items-center justify-between pb-3 border-b border-[#E2E5EC]">
+                <span className="font-bold text-xs uppercase text-[#1B3A8C]">
                   Menu Sistem RAC
                 </span>
                 <Button variant="ghost" size="icon" onClick={() => setMobileMenuOpen(false)} className="h-7 w-7">
@@ -7006,7 +7169,7 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
               </div>
 
               <nav className="space-y-1">
-                {navItems.map((item) => {
+                {filteredNav.map((item) => {
                   const Icon = item.icon;
                   const isActive = pathname === item.href;
                   return (
@@ -7016,8 +7179,8 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
                       onClick={() => setMobileMenuOpen(false)}
                       className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-xs font-semibold ${
                         isActive
-                          ? "bg-[#1B3A8C] text-white dark:bg-[#3B5BDB]"
-                          : "text-[#111827] hover:bg-[#F4F5F7] dark:text-[#F2F4F8] dark:hover:bg-[#24293D]"
+                          ? "bg-[#1B3A8C] text-white"
+                          : "text-[#111827] hover:bg-[#F4F5F7]"
                       }`}
                     >
                       <Icon className="h-4 w-4" />
@@ -7028,7 +7191,7 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
               </nav>
 
               {filteredAdmin.length > 0 && (
-                <div className="pt-2 border-t border-[#E2E5EC] dark:border-[#2A2F45]">
+                <div className="pt-2 border-t border-[#E2E5EC]">
                   <p className="px-3 mb-1 text-[10px] font-bold uppercase text-[#5B6472]">Pentadbir</p>
                   <nav className="space-y-1">
                     {filteredAdmin.map((item) => {
@@ -7041,8 +7204,8 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
                           onClick={() => setMobileMenuOpen(false)}
                           className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-xs font-semibold ${
                             isActive
-                              ? "bg-[#1B3A8C] text-white dark:bg-[#3B5BDB]"
-                              : "text-[#111827] hover:bg-[#F4F5F7] dark:text-[#F2F4F8] dark:hover:bg-[#24293D]"
+                              ? "bg-[#1B3A8C] text-white"
+                              : "text-[#111827] hover:bg-[#F4F5F7]"
                           }`}
                         >
                           <Icon className="h-4 w-4" />
@@ -7055,7 +7218,7 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
               )}
             </div>
 
-            <div className="pt-3 border-t border-[#E2E5EC] dark:border-[#2A2F45]">
+            <div className="pt-3 border-t border-[#E2E5EC]">
               <Button
                 variant="outline"
                 size="sm"
@@ -7089,15 +7252,15 @@ export function LanguageToggle() {
   const { locale, setLocale } = useI18n();
 
   return (
-    <div className="flex items-center rounded-md border border-[#E2E5EC] bg-white p-0.5 dark:border-[#2A2F45] dark:bg-[#1A1E2E]">
+    <div className="flex items-center rounded-md border border-[#E2E5EC] bg-white p-0.5">
       <Button
         variant="ghost"
         size="sm"
         onClick={() => setLocale("ms")}
         className={`h-7 px-2 text-xs font-semibold transition-all ${
           locale === "ms"
-            ? "bg-[#1B3A8C] text-white shadow-sm hover:bg-[#1B3A8C] hover:text-white dark:bg-[#3B5BDB]"
-            : "text-[#5B6472] hover:text-[#111827] dark:text-[#9AA3B2] dark:hover:text-[#F2F4F8]"
+            ? "bg-[#1B3A8C] text-white shadow-sm hover:bg-[#1B3A8C] hover:text-white"
+            : "text-[#5B6472] hover:text-[#111827]"
         }`}
       >
         BM
@@ -7108,8 +7271,8 @@ export function LanguageToggle() {
         onClick={() => setLocale("en")}
         className={`h-7 px-2 text-xs font-semibold transition-all ${
           locale === "en"
-            ? "bg-[#1B3A8C] text-white shadow-sm hover:bg-[#1B3A8C] hover:text-white dark:bg-[#3B5BDB]"
-            : "text-[#5B6472] hover:text-[#111827] dark:text-[#9AA3B2] dark:hover:text-[#F2F4F8]"
+            ? "bg-[#1B3A8C] text-white shadow-sm hover:bg-[#1B3A8C] hover:text-white"
+            : "text-[#5B6472] hover:text-[#111827]"
         }`}
       >
         EN
@@ -7152,43 +7315,49 @@ export function Sidebar({ userRole = "staff", accountStatus = "active" }: Sideba
   const pathname = usePathname();
   const { t } = useI18n();
 
+  // Menu Utama: Tempahan Saya & Senarai Menunggu HANYA untuk staf biasa
   const mainNav = [
     {
-      title: t("nav.calendar"),
+      title: userRole === "staff" ? t("nav.calendar") : "Kalendar Pantauan",
       href: "/calendar",
       icon: CalendarDays,
+      roles: ["staff", "admin", "it_admin"],
     },
     {
       title: t("nav.myBookings"),
       href: "/bookings",
       icon: BookmarkCheck,
+      roles: ["staff"], // Sembunyi daripada admin & it_admin
     },
     {
       title: t("nav.resources"),
       href: "/resources",
       icon: Layers,
+      roles: ["staff"],
     },
     {
       title: t("nav.waitingList"),
       href: "/waiting-list",
       icon: Clock,
+      roles: ["staff"], // Sembunyi daripada admin & it_admin
     },
     {
       title: t("nav.notifications"),
       href: "/notifications",
       icon: Bell,
+      roles: ["staff", "admin", "it_admin"],
     },
   ];
 
   const adminNav = [
     {
-      title: t("nav.adminApprovals"),
+      title: userRole === "it_admin" ? "Kelulusan & Pulangan IT" : t("nav.adminApprovals"),
       href: "/admin/approvals",
       icon: CheckSquare,
       roles: ["admin", "it_admin"],
     },
     {
-      title: t("nav.adminResources"),
+      title: userRole === "admin" ? "Urus 10 Bilik Mesyuarat" : "Urus Peralatan IT",
       href: "/admin/resources",
       icon: Settings2,
       roles: ["admin", "it_admin"],
@@ -7207,14 +7376,15 @@ export function Sidebar({ userRole = "staff", accountStatus = "active" }: Sideba
     },
   ];
 
+  const filteredMainNav = mainNav.filter((item) => item.roles.includes(userRole));
   const filteredAdminNav = adminNav.filter((item) => item.roles.includes(userRole));
 
   return (
-    <aside className="hidden md:flex md:w-60 md:shrink-0 flex-col border-r border-[#E2E5EC] bg-[#F4F5F7] dark:border-[#2A2F45] dark:bg-[#1A1E2E]">
+    <aside className="hidden md:flex md:w-60 md:shrink-0 flex-col border-r border-[#E2E5EC] bg-[#F4F5F7]">
       <div className="flex-1 space-y-5 px-3 py-4">
         {/* Notis status pending jika akaun belum aktif */}
         {accountStatus === "pending" && (
-          <div className="rounded-md border border-amber-300 bg-[#FEF3C7] p-2.5 text-xs text-[#92400E] dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+          <div className="rounded-md border border-amber-300 bg-[#FEF3C7] p-2.5 text-xs text-[#92400E]">
             <p className="font-semibold">{t("auth.pendingBadge")}</p>
             <p className="mt-1 text-[11px] leading-relaxed">
               {t("auth.pendingNotice")}
@@ -7222,42 +7392,15 @@ export function Sidebar({ userRole = "staff", accountStatus = "active" }: Sideba
           </div>
         )}
 
-        {/* Menu Utama */}
-        <div>
-          <p className="mb-2 px-3 text-[11px] font-bold uppercase tracking-wider text-[#5B6472] dark:text-[#9AA3B2]">
-            Menu Utama
-          </p>
-          <nav className="space-y-1">
-            {mainNav.map((item) => {
-              const Icon = item.icon;
-              const isActive = pathname === item.href;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-xs font-semibold transition-colors ${
-                    isActive
-                      ? "bg-[#1B3A8C] text-white dark:bg-[#3B5BDB]"
-                      : "text-[#111827] hover:bg-[#E2E5EC] dark:text-[#F2F4F8] dark:hover:bg-[#24293D]"
-                  }`}
-                >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span>{item.title}</span>
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-
-        {/* Menu Pentadbiran RAC */}
+        {/* Menu Pentadbiran (Dipaparkan di atas untuk Admin & IT Admin) */}
         {filteredAdminNav.length > 0 && (
           <div>
             <div className="mb-2 flex items-center justify-between px-3">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#5B6472] dark:text-[#9AA3B2]">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#5B6472]">
                 {t("nav.admin")}
               </span>
-              <Badge variant="rac" className="text-[9px] uppercase px-1 py-0">
-                {userRole === "admin" ? "Admin" : "IT Admin"}
+              <Badge variant="rac" className="text-[9px] uppercase px-1.5 py-0 font-semibold">
+                {userRole === "admin" ? "Admin Bilik" : "IT Admin"}
               </Badge>
             </div>
             <nav className="space-y-1">
@@ -7270,8 +7413,8 @@ export function Sidebar({ userRole = "staff", accountStatus = "active" }: Sideba
                     href={item.href}
                     className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-xs font-semibold transition-colors ${
                       isActive
-                        ? "bg-[#1B3A8C] text-white dark:bg-[#3B5BDB]"
-                        : "text-[#111827] hover:bg-[#E2E5EC] dark:text-[#F2F4F8] dark:hover:bg-[#24293D]"
+                        ? "bg-[#1B3A8C] text-white shadow-sm"
+                        : "text-[#111827] hover:bg-[#E2E5EC]"
                     }`}
                   >
                     <Icon className="h-4 w-4 shrink-0" />
@@ -7282,51 +7425,45 @@ export function Sidebar({ userRole = "staff", accountStatus = "active" }: Sideba
             </nav>
           </div>
         )}
+
+        {/* Menu Utama / Pantauan */}
+        <div>
+          <p className="mb-2 px-3 text-[11px] font-bold uppercase tracking-wider text-[#5B6472]">
+            {userRole === "staff" ? "Menu Utama" : "Pantauan & Utiliti"}
+          </p>
+          <nav className="space-y-1">
+            {filteredMainNav.map((item) => {
+              const Icon = item.icon;
+              const isActive = pathname === item.href;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-xs font-semibold transition-colors ${
+                    isActive
+                      ? "bg-[#1B3A8C] text-white shadow-sm"
+                      : "text-[#111827] hover:bg-[#E2E5EC]"
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>{item.title}</span>
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
       </div>
 
       {/* Footer Info Sidebar */}
-      <div className="border-t border-[#E2E5EC] p-3 text-center text-xs text-[#5B6472] dark:border-[#2A2F45] dark:text-[#9AA3B2]">
-        <p className="font-semibold text-[#111827] dark:text-[#F2F4F8]">
+      <div className="border-t border-[#E2E5EC] p-3 text-center text-xs text-[#5B6472]">
+        <p className="font-semibold text-[#111827]">
           Railway Assets Corp.
         </p>
-        <p className="text-[10px] text-[#5B6472] dark:text-[#9AA3B2]">
+        <p className="text-[10px] text-[#5B6472]">
           Shared Resource System
         </p>
       </div>
     </aside>
-  );
-}
-
-```
-
----
-### File: `components/layout/theme-toggle.tsx`
-
-```typescript
-"use client";
-
-import React from "react";
-import { Moon, Sun } from "lucide-react";
-import { useTheme } from "@/components/providers/theme-provider";
-import { Button } from "@/components/ui/button";
-
-export function ThemeToggle() {
-  const { theme, toggleTheme } = useTheme();
-
-  return (
-    <Button
-      variant="outline"
-      size="icon"
-      onClick={toggleTheme}
-      className="h-8 w-8 rounded-md border-[#E2E5EC] bg-white text-[#5B6472] hover:text-[#111827] dark:border-[#2A2F45] dark:bg-[#1A1E2E] dark:text-[#9AA3B2] dark:hover:text-[#F2F4F8]"
-      aria-label="Tukar tema"
-    >
-      {theme === "dark" ? (
-        <Sun className="h-4 w-4 text-[#FFC531]" />
-      ) : (
-        <Moon className="h-4 w-4 text-[#1B3A8C]" />
-      )}
-    </Button>
   );
 }
 
@@ -7420,80 +7557,6 @@ export function useI18n() {
 ```
 
 ---
-### File: `components/providers/theme-provider.tsx`
-
-```typescript
-"use client";
-
-import React, { createContext, useContext, useEffect, useState } from "react";
-
-type Theme = "light" | "dark";
-
-interface ThemeContextType {
-  theme: Theme;
-  setTheme: (theme: Theme) => void;
-  toggleTheme: () => void;
-}
-
-const ThemeContext = createContext<ThemeContextType>({
-  theme: "light",
-  setTheme: () => {},
-  toggleTheme: () => {},
-});
-
-export function ThemeProvider({
-  children,
-  defaultTheme = "light",
-}: {
-  children: React.ReactNode;
-  defaultTheme?: Theme;
-}) {
-  const [theme, setThemeState] = useState<Theme>(defaultTheme);
-
-  useEffect(() => {
-    const saved = localStorage.getItem("rac_theme") as Theme | null;
-    if (saved && (saved === "light" || saved === "dark")) {
-      setThemeState(saved);
-      applyTheme(saved);
-    } else {
-      applyTheme(defaultTheme);
-    }
-  }, [defaultTheme]);
-
-  const applyTheme = (t: Theme) => {
-    const root = document.documentElement;
-    if (t === "dark") {
-      root.classList.add("dark");
-    } else {
-      root.classList.remove("dark");
-    }
-  };
-
-  const setTheme = (newTheme: Theme) => {
-    setThemeState(newTheme);
-    localStorage.setItem("rac_theme", newTheme);
-    applyTheme(newTheme);
-  };
-
-  const toggleTheme = () => {
-    const next = theme === "light" ? "dark" : "light";
-    setTheme(next);
-  };
-
-  return (
-    <ThemeContext.Provider value={{ theme, setTheme, toggleTheme }}>
-      {children}
-    </ThemeContext.Provider>
-  );
-}
-
-export function useTheme() {
-  return useContext(ThemeContext);
-}
-
-```
-
----
 ### File: `components/resource/resource-card.tsx`
 
 ```typescript
@@ -7542,12 +7605,12 @@ export function ResourceCard({ resource, onSelectForBooking }: ResourceCardProps
       <CardHeader className="pb-3">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-[#1B3A8C]/10 text-[#1B3A8C] dark:bg-[#3B5BDB]/20 dark:text-[#3B5BDB]">
+            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-[#1B3A8C]/10 text-[#1B3A8C]">
               {isRoom ? <DoorOpen className="h-5 w-5" /> : <Laptop className="h-5 w-5" />}
             </div>
             <div>
               <CardTitle className="text-sm font-semibold">{resource.name}</CardTitle>
-              <span className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2]">
+              <span className="text-[11px] text-[#5B6472]">
                 {isRoom ? t("resource.meetingRooms") : t("resource.equipments")}
               </span>
             </div>
@@ -7556,18 +7619,18 @@ export function ResourceCard({ resource, onSelectForBooking }: ResourceCardProps
         </div>
       </CardHeader>
 
-      <CardContent className="space-y-2 py-0 text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+      <CardContent className="space-y-2 py-0 text-xs text-[#5B6472]">
         {/* Kapasiti atau Kuantiti Unit */}
         {isRoom ? (
-          <div className="flex items-center gap-1.5 font-medium text-[#111827] dark:text-[#F2F4F8]">
-            <Users className="h-4 w-4 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+          <div className="flex items-center gap-1.5 font-medium text-[#111827]">
+            <Users className="h-4 w-4 text-[#1B3A8C]" />
             <span>
               {t("common.capacity")}: <span className="font-bold">{resource.capacity} {t("resource.roomCapacity")}</span>
             </span>
           </div>
         ) : (
-          <div className="flex items-center gap-1.5 font-medium text-[#111827] dark:text-[#F2F4F8]">
-            <Laptop className="h-4 w-4 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+          <div className="flex items-center gap-1.5 font-medium text-[#111827]">
+            <Laptop className="h-4 w-4 text-[#1B3A8C]" />
             <span>
               {t("resource.totalUnits")}: <span className="font-bold">{resource.total_quantity} unit</span>
             </span>
@@ -7641,10 +7704,10 @@ export function ResourceFilter({
   const { t } = useI18n();
 
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-[#E2E5EC] bg-white p-3.5 dark:border-[#2A2F45] dark:bg-[#1A1E2E] sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-3 rounded-lg border border-[#E2E5EC] bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between">
       {/* Carian Nama */}
       <div className="relative flex-1">
-        <Search className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472] dark:text-[#9AA3B2]" />
+        <Search className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472]" />
         <Input
           placeholder={t("resource.searchPlaceholder")}
           value={search}
@@ -7709,7 +7772,7 @@ const Avatar = React.forwardRef<
   <AvatarPrimitive.Root
     ref={ref}
     className={cn(
-      "relative flex h-10 w-10 shrink-0 overflow-hidden rounded-full border border-[#E2E5EC] dark:border-[#2A2F45]",
+      "relative flex h-10 w-10 shrink-0 overflow-hidden rounded-full border border-[#E2E5EC]",
       className
     )}
     {...props}
@@ -7736,7 +7799,7 @@ const AvatarFallback = React.forwardRef<
   <AvatarPrimitive.Fallback
     ref={ref}
     className={cn(
-      "flex h-full w-full items-center justify-center rounded-full bg-[#F4F5F7] text-xs font-semibold text-[#1B3A8C] dark:bg-[#24293D] dark:text-[#3B5BDB]",
+      "flex h-full w-full items-center justify-center rounded-full bg-[#F4F5F7] text-xs font-semibold text-[#1B3A8C]",
       className
     )}
     {...props}
@@ -7762,28 +7825,28 @@ const badgeVariants = cva(
     variants: {
       variant: {
         default:
-          "border-transparent bg-[#1B3A8C] text-white hover:bg-[#142A66] dark:bg-[#3B5BDB]",
+          "border-transparent bg-[#1B3A8C] text-white hover:bg-[#142A66]",
         secondary:
-          "border-transparent bg-[#F4F5F7] text-[#111827] dark:bg-[#24293D] dark:text-[#F2F4F8]",
+          "border-transparent bg-[#F4F5F7] text-[#111827]",
         destructive:
-          "border-transparent bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300",
+          "border-transparent bg-red-100 text-red-800",
         outline:
-          "text-[#111827] border-[#E2E5EC] dark:text-[#F2F4F8] dark:border-[#2A2F45]",
+          "text-[#111827] border-[#E2E5EC]",
         // Status rasmi RAC dari DESIGN_SYSTEM.md
         pending:
-          "border-amber-200 bg-[#FEF3C7] text-[#92400E] dark:bg-amber-950/50 dark:border-amber-800 dark:text-amber-200",
+          "border-amber-200 bg-[#FEF3C7] text-[#92400E]",
         approved:
-          "border-emerald-200 bg-[#DCFCE7] text-[#166534] dark:bg-emerald-950/50 dark:border-emerald-800 dark:text-emerald-200",
+          "border-emerald-200 bg-[#DCFCE7] text-[#166534]",
         rejected:
-          "border-red-200 bg-[#FEE2E2] text-[#991B1B] dark:bg-red-950/50 dark:border-red-800 dark:text-red-200",
+          "border-red-200 bg-[#FEE2E2] text-[#991B1B]",
         cancelled:
-          "border-gray-200 bg-[#F3F4F6] text-[#4B5563] dark:bg-gray-800 dark:border-gray-700 dark:text-gray-300",
+          "border-gray-200 bg-[#F3F4F6] text-[#4B5563]",
         partially_approved:
-          "border-blue-200 bg-[#DBEAFE] text-[#1E40AF] dark:bg-blue-950/50 dark:border-blue-800 dark:text-blue-200",
+          "border-blue-200 bg-[#DBEAFE] text-[#1E40AF]",
         overdue_return:
-          "border-orange-200 bg-[#FFEDD5] text-[#9A3412] dark:bg-orange-950/50 dark:border-orange-800 dark:text-orange-200",
+          "border-orange-200 bg-[#FFEDD5] text-[#9A3412]",
         rac:
-          "border-transparent bg-[#1B3A8C] text-white font-medium dark:bg-[#3B5BDB]",
+          "border-transparent bg-[#1B3A8C] text-white font-medium",
       },
     },
     defaultVariants: {
@@ -7821,18 +7884,18 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-[#1B3A8C] text-white hover:bg-[#142A66] dark:bg-[#3B5BDB] dark:hover:bg-[#2C46B5]",
+          "bg-[#1B3A8C] text-white hover:bg-[#142A66]",
         destructive:
-          "bg-red-600 text-white hover:bg-red-700 dark:bg-red-700 dark:hover:bg-red-800",
+          "bg-red-600 text-white hover:bg-red-700",
         outline:
-          "border border-[#E2E5EC] bg-white text-[#111827] hover:bg-[#F4F5F7] hover:text-[#111827] dark:border-[#2A2F45] dark:bg-[#1A1E2E] dark:text-[#F2F4F8] dark:hover:bg-[#24293D]",
+          "border border-[#E2E5EC] bg-white text-[#111827] hover:bg-[#F4F5F7] hover:text-[#111827]",
         secondary:
-          "bg-[#F4F5F7] text-[#111827] hover:bg-[#E2E5EC] dark:bg-[#24293D] dark:text-[#F2F4F8] dark:hover:bg-[#2A2F45]",
+          "bg-[#F4F5F7] text-[#111827] hover:bg-[#E2E5EC]",
         ghost:
-          "hover:bg-[#F4F5F7] hover:text-[#111827] dark:hover:bg-[#24293D] dark:text-[#F2F4F8]",
-        link: "text-[#1B3A8C] underline-offset-4 hover:underline dark:text-[#3B5BDB]",
+          "hover:bg-[#F4F5F7] hover:text-[#111827]",
+        link: "text-[#1B3A8C] underline-offset-4 hover:underline",
         accent:
-          "bg-[#F5A800] text-[#111827] hover:bg-[#D97706] font-semibold dark:bg-[#FFC531] dark:hover:bg-[#F5A800]",
+          "bg-[#F5A800] text-[#111827] hover:bg-[#D97706] font-semibold",
       },
       size: {
         default: "h-10 px-4 py-2",
@@ -7886,7 +7949,7 @@ const Card = React.forwardRef<
   <div
     ref={ref}
     className={cn(
-      "rounded-lg border border-[#E2E5EC] bg-white text-[#111827] shadow-sm dark:border-[#2A2F45] dark:bg-[#1A1E2E] dark:text-[#F2F4F8]",
+      "rounded-lg border border-[#E2E5EC] bg-white text-[#111827] shadow-sm",
       className
     )}
     {...props}
@@ -7913,7 +7976,7 @@ const CardTitle = React.forwardRef<
   <h3
     ref={ref}
     className={cn(
-      "text-lg font-semibold leading-none tracking-tight text-[#111827] dark:text-[#F2F4F8]",
+      "text-lg font-semibold leading-none tracking-tight text-[#111827]",
       className
     )}
     {...props}
@@ -7927,7 +7990,7 @@ const CardDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <p
     ref={ref}
-    className={cn("text-sm text-[#5B6472] dark:text-[#9AA3B2]", className)}
+    className={cn("text-sm text-[#5B6472]", className)}
     {...props}
   />
 ));
@@ -7991,7 +8054,7 @@ const DropdownMenuSubTrigger = React.forwardRef<
   <DropdownMenuPrimitive.SubTrigger
     ref={ref}
     className={cn(
-      "flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none focus:bg-[#F4F5F7] data-[state=open]:bg-[#F4F5F7] dark:focus:bg-[#24293D] dark:data-[state=open]:bg-[#24293D]",
+      "flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none focus:bg-[#F4F5F7] data-[state=open]:bg-[#F4F5F7]",
       inset && "pl-8",
       className
     )}
@@ -8011,7 +8074,7 @@ const DropdownMenuSubContent = React.forwardRef<
   <DropdownMenuPrimitive.SubContent
     ref={ref}
     className={cn(
-      "z-50 min-w-[8rem] overflow-hidden rounded-md border border-[#E2E5EC] bg-white p-1 text-[#111827] shadow-lg dark:border-[#2A2F45] dark:bg-[#1A1E2E] dark:text-[#F2F4F8]",
+      "z-50 min-w-[8rem] overflow-hidden rounded-md border border-[#E2E5EC] bg-white p-1 text-[#111827] shadow-lg",
       className
     )}
     {...props}
@@ -8029,7 +8092,7 @@ const DropdownMenuContent = React.forwardRef<
       ref={ref}
       sideOffset={sideOffset}
       className={cn(
-        "z-50 min-w-[8rem] overflow-hidden rounded-md border border-[#E2E5EC] bg-white p-1 text-[#111827] shadow-md dark:border-[#2A2F45] dark:bg-[#1A1E2E] dark:text-[#F2F4F8]",
+        "z-50 min-w-[8rem] overflow-hidden rounded-md border border-[#E2E5EC] bg-white p-1 text-[#111827] shadow-md",
         className
       )}
       {...props}
@@ -8047,7 +8110,7 @@ const DropdownMenuItem = React.forwardRef<
   <DropdownMenuPrimitive.Item
     ref={ref}
     className={cn(
-      "relative flex cursor-pointer select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none transition-colors focus:bg-[#F4F5F7] focus:text-[#111827] data-[disabled]:pointer-events-none data-[disabled]:opacity-50 dark:focus:bg-[#24293D] dark:focus:text-[#F2F4F8]",
+      "relative flex cursor-pointer select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none transition-colors focus:bg-[#F4F5F7] focus:text-[#111827] data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
       inset && "pl-8",
       className
     )}
@@ -8062,7 +8125,7 @@ const DropdownMenuSeparator = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DropdownMenuPrimitive.Separator
     ref={ref}
-    className={cn("-mx-1 my-1 h-px bg-[#E2E5EC] dark:bg-[#2A2F45]", className)}
+    className={cn("-mx-1 my-1 h-px bg-[#E2E5EC]", className)}
     {...props}
   />
 ));
@@ -8101,7 +8164,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
       <input
         type={type}
         className={cn(
-          "flex h-10 w-full rounded-md border border-[#E2E5EC] bg-white px-3 py-2 text-sm text-[#111827] ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-[#5B6472] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B3A8C] focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#2A2F45] dark:bg-[#1A1E2E] dark:text-[#F2F4F8] dark:placeholder:text-[#9AA3B2] dark:focus-visible:ring-[#3B5BDB]",
+          "flex h-10 w-full rounded-md border border-[#E2E5EC] bg-white px-3 py-2 text-sm text-[#111827] ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-[#5B6472] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B3A8C] focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50",
           className
         )}
         ref={ref}
@@ -8126,7 +8189,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const labelVariants = cva(
-  "text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 text-[#111827] dark:text-[#F2F4F8]"
+  "text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 text-[#111827]"
 );
 
 const Label = React.forwardRef<
@@ -8165,7 +8228,7 @@ const TabsList = React.forwardRef<
   <TabsPrimitive.List
     ref={ref}
     className={cn(
-      "inline-flex h-10 items-center justify-center rounded-md bg-[#F4F5F7] p-1 text-[#5B6472] dark:bg-[#24293D] dark:text-[#9AA3B2]",
+      "inline-flex h-10 items-center justify-center rounded-md bg-[#F4F5F7] p-1 text-[#5B6472]",
       className
     )}
     {...props}
@@ -8180,7 +8243,7 @@ const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      "inline-flex items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-white data-[state=active]:text-[#111827] data-[state=active]:shadow-sm dark:data-[state=active]:bg-[#1A1E2E] dark:data-[state=active]:text-[#F2F4F8]",
+      "inline-flex items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-white data-[state=active]:text-[#111827] data-[state=active]:shadow-sm",
       className
     )}
     {...props}
@@ -8222,7 +8285,7 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
     return (
       <textarea
         className={cn(
-          "flex min-h-[80px] w-full rounded-md border border-[#E2E5EC] bg-white px-3 py-2 text-xs text-[#111827] placeholder:text-[#5B6472] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B3A8C] focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#2A2F45] dark:bg-[#1A1E2E] dark:text-[#F2F4F8] dark:placeholder:text-[#9AA3B2] dark:focus-visible:ring-[#3B5BDB]",
+          "flex min-h-[80px] w-full rounded-md border border-[#E2E5EC] bg-white px-3 py-2 text-xs text-[#111827] placeholder:text-[#5B6472] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B3A8C] focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50",
           className
         )}
         ref={ref}
@@ -9439,6 +9502,32 @@ Dibina untuk FYP Muhammad Amir Azib Bin Masri — Shared Resource Reservation Sy
 ```
 
 ---
+### File: `generate-gemini-context.bat`
+
+```bat
+@echo off
+cd /d "%~dp0"
+title Jana Dokumen Konteks untuk Gemini AI
+cls
+echo ========================================================
+echo   RAC Reservation System - Jana Fail Konteks Gemini
+echo ========================================================
+echo.
+echo Sedang menghimpunkan semua kod dan dokumentasi...
+node scripts/bundle-for-gemini.mjs
+
+echo.
+echo ========================================================
+echo  SELESAI! Fail GEMINI_PROJECT_CONTEXT.md telah dikemaskini.
+echo  Awak boleh muat naik fail ini terus ke Gemini (gemini.google.com)
+echo  atau Google AI Studio!
+echo ========================================================
+echo.
+pause
+
+```
+
+---
 ### File: `lib/i18n/en.json`
 
 ```json
@@ -10619,6 +10708,51 @@ console.log(`Total file size: ${(stats.size / 1024).toFixed(2)} KB`);
 ```
 
 ---
+### File: `scripts/remove-dark-mode.mjs`
+
+```javascript
+import fs from 'fs';
+import path from 'path';
+
+const rootDir = process.cwd();
+
+function walk(dir, fileList = []) {
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    if (entry.isDirectory()) {
+      if (['node_modules', '.git', '.next', 'scratch', '.gemini'].includes(entry.name)) continue;
+      walk(path.join(dir, entry.name), fileList);
+    } else if (entry.isFile() && (entry.name.endsWith('.tsx') || entry.name.endsWith('.ts'))) {
+      fileList.push(path.join(dir, entry.name));
+    }
+  }
+  return fileList;
+}
+
+const files = walk(rootDir);
+let modifiedCount = 0;
+
+for (const file of files) {
+  let content = fs.readFileSync(file, 'utf-8');
+  if (content.includes('dark:')) {
+    // Replace dark:something
+    const updated = content
+      .replace(/\s+dark:[^\s"'>`]+/g, '')
+      .replace(/dark:[^\s"'>`]+\s*/g, '');
+
+    if (updated !== content) {
+      fs.writeFileSync(file, updated, 'utf-8');
+      modifiedCount++;
+      console.log(`Cleaned dark classes from: ${path.relative(rootDir, file)}`);
+    }
+  }
+}
+
+console.log(`Finished. Cleaned ${modifiedCount} files.`);
+
+```
+
+---
 ### File: `start.bat`
 
 ```bat
@@ -11268,7 +11402,6 @@ on conflict (id) do nothing;
 ```javascript
 /** @type {import('tailwindcss').Config} */
 module.exports = {
-  darkMode: ["class"],
   content: [
     "./pages/**/*.{ts,tsx}",
     "./components/**/*.{ts,tsx}",

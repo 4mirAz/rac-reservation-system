@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { format } from "date-fns";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { createBooking } from "@/actions/bookings";
@@ -62,6 +62,36 @@ export function BookingDrawer({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successCode, setSuccessCode] = useState<string | null>(null);
 
+  // Selaraskan state setiap kali drawer dibuka atau slot/tarikh/sumber berubah
+  useEffect(() => {
+    if (isOpen) {
+      const formatted = format(initialDate, "yyyy-MM-dd");
+      const sHourStr = `${initialHour.toString().padStart(2, "0")}:00`;
+      const nextHour = Math.min(initialHour + 1, 18);
+      const eHourStr = `${nextHour.toString().padStart(2, "0")}:00`;
+
+      setDate(formatted);
+      setStartTime(sHourStr);
+      setEndTime(eHourStr);
+
+      if (initialResourceId && rooms.some((r) => r.id === initialResourceId)) {
+        setSelectedRoomId(initialResourceId);
+        setSelectedEquipments([]);
+      } else if (initialResourceId && equipments.some((e) => e.id === initialResourceId)) {
+        setSelectedRoomId("");
+        setSelectedEquipments([initialResourceId]);
+      } else {
+        setSelectedRoomId("");
+        setSelectedEquipments([]);
+      }
+
+      setTitle("");
+      setPurpose("");
+      setErrorMsg(null);
+      setSuccessCode(null);
+    }
+  }, [isOpen, initialDate, initialHour, initialResourceId]);
+
   if (!isOpen) return null;
 
   const toggleEquipment = (id: string) => {
@@ -113,14 +143,14 @@ export function BookingDrawer({
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-none transition-opacity">
-      <div className="relative flex h-full w-full max-w-[460px] flex-col border-l border-[#E2E5EC] bg-white shadow-xl dark:border-[#2A2F45] dark:bg-[#1A1E2E]">
+      <div className="relative flex h-full w-full max-w-[460px] flex-col border-l border-[#E2E5EC] bg-white shadow-xl">
         {/* Header Drawer */}
-        <div className="flex items-center justify-between border-b border-[#E2E5EC] p-4 dark:border-[#2A2F45]">
+        <div className="flex items-center justify-between border-b border-[#E2E5EC] p-4">
           <div>
-            <h2 className="text-base font-bold text-[#111827] dark:text-[#F2F4F8]">
+            <h2 className="text-base font-bold text-[#111827]">
               {t("booking.newTitle")}
             </h2>
-            <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2]">
+            <p className="text-[11px] text-[#5B6472]">
               {t("booking.newSubtitle")}
             </p>
           </div>
@@ -132,25 +162,25 @@ export function BookingDrawer({
         {/* Kandungan Borang */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
           {errorMsg && (
-            <div className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
-              <AlertCircle className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400 mt-0.5" />
+            <div className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-red-800">
+              <AlertCircle className="h-4 w-4 shrink-0 text-red-600 mt-0.5" />
               <span>{errorMsg}</span>
             </div>
           )}
 
           {successCode ? (
-            <div className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50 p-5 text-center dark:border-emerald-800 dark:bg-emerald-950/40">
-              <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600 dark:text-emerald-400" />
-              <h3 className="text-sm font-bold text-emerald-900 dark:text-emerald-200">
+            <div className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50 p-5 text-center">
+              <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600" />
+              <h3 className="text-sm font-bold text-emerald-900">
                 Tempahan Berjaya Dihantar!
               </h3>
-              <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+              <p className="text-xs text-[#5B6472]">
                 Nombor Rujukan Tempahan Anda:
               </p>
               <div className="inline-block rounded-md bg-[#1B3A8C] px-3 py-1.5 font-mono text-sm font-bold text-white">
                 {successCode}
               </div>
-              <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2] mt-2">
+              <p className="text-[11px] text-[#5B6472] mt-2">
                 Permohonan telah dihantar kepada Pentadbir RAC untuk disemak dan diluluskan.
               </p>
               <Button onClick={onClose} className="w-full mt-4 bg-[#1B3A8C] hover:bg-[#142A66] text-white">
@@ -218,15 +248,15 @@ export function BookingDrawer({
               </div>
 
               {/* Pilihan Bilik Mesyuarat (0 atau 1) */}
-              <div className="space-y-1.5 pt-2 border-t border-[#E2E5EC] dark:border-[#2A2F45]">
-                <div className="flex items-center gap-1.5 font-semibold text-[#111827] dark:text-[#F2F4F8]">
-                  <DoorOpen className="h-4 w-4 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+              <div className="space-y-1.5 pt-2 border-t border-[#E2E5EC]">
+                <div className="flex items-center gap-1.5 font-semibold text-[#111827]">
+                  <DoorOpen className="h-4 w-4 text-[#1B3A8C]" />
                   <span>{t("booking.roomSelection")}</span>
                 </div>
                 <select
                   value={selectedRoomId}
                   onChange={(e) => setSelectedRoomId(e.target.value)}
-                  className="w-full rounded-md border border-[#E2E5EC] bg-white p-2 text-xs text-[#111827] focus:outline-none focus:ring-1 focus:ring-[#1B3A8C] dark:border-[#2A2F45] dark:bg-[#1A1E2E] dark:text-[#F2F4F8]"
+                  className="w-full rounded-md border border-[#E2E5EC] bg-white p-2 text-xs text-[#111827] focus:outline-none focus:ring-1 focus:ring-[#1B3A8C]"
                 >
                   <option value="">{t("booking.noRoom")}</option>
                   {rooms.map((rm) => (
@@ -238,18 +268,18 @@ export function BookingDrawer({
               </div>
 
               {/* Pilihan Peralatan IT (0 atau banyak) */}
-              <div className="space-y-1.5 pt-2 border-t border-[#E2E5EC] dark:border-[#2A2F45]">
-                <div className="flex items-center gap-1.5 font-semibold text-[#111827] dark:text-[#F2F4F8]">
-                  <Laptop className="h-4 w-4 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+              <div className="space-y-1.5 pt-2 border-t border-[#E2E5EC]">
+                <div className="flex items-center gap-1.5 font-semibold text-[#111827]">
+                  <Laptop className="h-4 w-4 text-[#1B3A8C]" />
                   <span>{t("booking.equipmentSelection")}</span>
                 </div>
-                <div className="space-y-2 rounded-md border border-[#E2E5EC] p-2.5 dark:border-[#2A2F45]">
+                <div className="space-y-2 rounded-md border border-[#E2E5EC] p-2.5">
                   {equipments.map((eq) => {
                     const isChecked = selectedEquipments.includes(eq.id);
                     return (
                       <label
                         key={eq.id}
-                        className="flex cursor-pointer items-center justify-between rounded p-1.5 hover:bg-[#F4F5F7] dark:hover:bg-[#24293D]"
+                        className="flex cursor-pointer items-center justify-between rounded p-1.5 hover:bg-[#F4F5F7]"
                       >
                         <div className="flex items-center gap-2">
                           <input
@@ -280,7 +310,7 @@ export function BookingDrawer({
                   placeholder={t("booking.purposePlaceholder")}
                   value={purpose}
                   onChange={(e) => setPurpose(e.target.value)}
-                  className="w-full rounded-md border border-[#E2E5EC] p-2 text-xs text-[#111827] focus:outline-none focus:ring-1 focus:ring-[#1B3A8C] dark:border-[#2A2F45] dark:bg-[#1A1E2E] dark:text-[#F2F4F8]"
+                  className="w-full rounded-md border border-[#E2E5EC] p-2 text-xs text-[#111827] focus:outline-none focus:ring-1 focus:ring-[#1B3A8C]"
                 />
               </div>
 

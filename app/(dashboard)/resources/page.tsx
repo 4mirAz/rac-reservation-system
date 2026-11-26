@@ -49,11 +49,11 @@ export default function ResourcesPage() {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-xl font-bold tracking-tight text-[#111827] dark:text-[#F2F4F8] flex items-center gap-2">
-          <Layers className="h-5 w-5 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+        <h1 className="text-xl font-bold tracking-tight text-[#111827] flex items-center gap-2">
+          <Layers className="h-5 w-5 text-[#1B3A8C]" />
           {t("resource.title")}
         </h1>
-        <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+        <p className="text-xs text-[#5B6472]">
           {t("resource.subtitle")}
         </p>
       </div>
@@ -69,11 +69,11 @@ export default function ResourcesPage() {
       {/* Grid Kad Sumber */}
       {loading ? (
         <div className="flex h-56 items-center justify-center">
-          <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C] dark:text-[#3B5BDB]" />
-          <span className="ml-2 text-sm text-[#5B6472] dark:text-[#9AA3B2]">{t("common.loading")}</span>
+          <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C]" />
+          <span className="ml-2 text-sm text-[#5B6472]">{t("common.loading")}</span>
         </div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-[#E2E5EC] bg-white p-12 text-center text-xs text-[#5B6472] dark:border-[#2A2F45] dark:bg-[#1A1E2E] dark:text-[#9AA3B2]">
+        <div className="rounded-lg border border-dashed border-[#E2E5EC] bg-white p-12 text-center text-xs text-[#5B6472]">
           Tiada sumber dijumpai padan dengan carian.
         </div>
       ) : (

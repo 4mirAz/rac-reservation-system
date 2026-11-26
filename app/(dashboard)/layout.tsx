@@ -13,7 +13,7 @@ export default async function DashboardLayout({
   const unreadCount = await getUnreadNotificationCount();
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F4F5F7] dark:bg-[#0F1220]">
+    <div className="flex min-h-screen flex-col bg-[#F4F5F7]">
       {/* Header Utama RAC */}
       <Header user={profile} unreadCount={unreadCount} />
 

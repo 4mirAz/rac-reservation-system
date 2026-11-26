@@ -6,7 +6,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { LanguageToggle } from "@/components/layout/language-toggle";
-import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -78,15 +77,14 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F4F5F7] px-4 py-8 dark:bg-[#0F1220]">
-      {/* Pengawal bahasa & tema di bahagian atas kanan */}
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F4F5F7] px-4 py-8">
+      {/* Pengawal bahasa di bahagian atas kanan */}
       <div className="absolute top-4 right-4 flex items-center gap-2">
         <LanguageToggle />
-        <ThemeToggle />
       </div>
 
       <div className="w-full max-w-md">
-        <Card className="border border-[#E2E5EC] bg-white shadow-sm dark:border-[#2A2F45] dark:bg-[#1A1E2E]">
+        <Card className="border border-[#E2E5EC] bg-white shadow-sm">
           <CardHeader className="flex flex-col items-center text-center pb-2 pt-6">
             <div className="mb-3 flex h-12 w-40 items-center justify-center rounded bg-white p-1">
               <Image
@@ -98,26 +96,26 @@ export default function RegisterPage() {
                 className="h-8 w-auto object-contain"
               />
             </div>
-            <CardTitle className="text-lg font-bold text-[#111827] dark:text-[#F2F4F8]">
+            <CardTitle className="text-lg font-bold text-[#111827]">
               {t("auth.registerTitle")}
             </CardTitle>
-            <CardDescription className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+            <CardDescription className="text-xs text-[#5B6472]">
               {t("auth.registerSubtitle")}
             </CardDescription>
           </CardHeader>
 
           <CardContent className="pt-3">
             {errorMessage && (
-              <div className="mb-4 flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
-                <AlertCircle className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400 mt-0.5" />
+              <div className="mb-4 flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+                <AlertCircle className="h-4 w-4 shrink-0 text-red-600 mt-0.5" />
                 <span>{errorMessage}</span>
               </div>
             )}
 
             {successMessage ? (
-              <div className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+              <div className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900">
                 <div className="flex items-center gap-2 font-bold text-sm">
-                  <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+                  <CheckCircle2 className="h-5 w-5 text-emerald-600" />
                   <span>Pendaftaran Berjaya!</span>
                 </div>
                 <p className="leading-relaxed text-[11px]">{successMessage}</p>
@@ -137,7 +135,7 @@ export default function RegisterPage() {
                     {t("auth.fullNameLabel")} *
                   </Label>
                   <div className="relative">
-                    <User className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472] dark:text-[#9AA3B2]" />
+                    <User className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472]" />
                     <Input
                       id="fullName"
                       placeholder={t("auth.fullNamePlaceholder")}
@@ -155,7 +153,7 @@ export default function RegisterPage() {
                     {t("auth.emailLabel")} *
                   </Label>
                   <div className="relative">
-                    <Mail className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472] dark:text-[#9AA3B2]" />
+                    <Mail className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472]" />
                     <Input
                       id="email"
                       type="email"
@@ -166,8 +164,8 @@ export default function RegisterPage() {
                       className="pl-9 h-9 text-xs"
                     />
                   </div>
-                  <p className="text-[10px] text-[#5B6472] dark:text-[#9AA3B2]">
-                    Mesti domain rasmi: <span className="font-semibold text-[#1B3A8C] dark:text-[#3B5BDB]">@rac.gov.my</span>
+                  <p className="text-[10px] text-[#5B6472]">
+                    Mesti domain rasmi: <span className="font-semibold text-[#1B3A8C]">@rac.gov.my</span>
                   </p>
                 </div>
 
@@ -178,7 +176,7 @@ export default function RegisterPage() {
                       {t("auth.departmentLabel")}
                     </Label>
                     <div className="relative">
-                      <Building className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#5B6472] dark:text-[#9AA3B2]" />
+                      <Building className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#5B6472]" />
                       <Input
                         id="department"
                         placeholder="Contoh: IT"
@@ -195,7 +193,7 @@ export default function RegisterPage() {
                       {t("auth.phoneLabel")}
                     </Label>
                     <div className="relative">
-                      <Phone className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#5B6472] dark:text-[#9AA3B2]" />
+                      <Phone className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#5B6472]" />
                       <Input
                         id="phone"
                         placeholder="012-3456789"
@@ -214,7 +212,7 @@ export default function RegisterPage() {
                       {t("auth.passwordLabel")} *
                     </Label>
                     <div className="relative">
-                      <Lock className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#5B6472] dark:text-[#9AA3B2]" />
+                      <Lock className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#5B6472]" />
                       <Input
                         id="password"
                         type="password"
@@ -233,7 +231,7 @@ export default function RegisterPage() {
                       {t("auth.confirmPasswordLabel")} *
                     </Label>
                     <div className="relative">
-                      <Lock className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#5B6472] dark:text-[#9AA3B2]" />
+                      <Lock className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#5B6472]" />
                       <Input
                         id="confirmPassword"
                         type="password"
@@ -267,12 +265,12 @@ export default function RegisterPage() {
             )}
           </CardContent>
 
-          <CardFooter className="flex flex-col items-center justify-center border-t border-[#E2E5EC] py-3 text-xs text-[#5B6472] dark:border-[#2A2F45] dark:text-[#9AA3B2]">
+          <CardFooter className="flex flex-col items-center justify-center border-t border-[#E2E5EC] py-3 text-xs text-[#5B6472]">
             <p>
               {t("auth.hasAccount")}{" "}
               <Link
                 href="/login"
-                className="font-semibold text-[#1B3A8C] hover:underline dark:text-[#3B5BDB]"
+                className="font-semibold text-[#1B3A8C] hover:underline"
               >
                 {t("auth.loginLink")}
               </Link>

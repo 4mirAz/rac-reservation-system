@@ -100,11 +100,11 @@ export default function AdminApprovalsPage() {
     <div className="space-y-6">
       {/* Header Halaman */}
       <div>
-        <h1 className="text-xl font-bold tracking-tight text-[#111827] dark:text-[#F2F4F8] flex items-center gap-2">
-          <CheckSquare className="h-5 w-5 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+        <h1 className="text-xl font-bold tracking-tight text-[#111827] flex items-center gap-2">
+          <CheckSquare className="h-5 w-5 text-[#1B3A8C]" />
           {t("approvals.title")}
         </h1>
-        <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+        <p className="text-xs text-[#5B6472]">
           {userRole === "admin"
             ? "Peti Kelulusan Bilik Mesyuarat (Admin RAC)"
             : "Peti Kelulusan Peralatan IT (IT Admin RAC)"}
@@ -115,14 +115,14 @@ export default function AdminApprovalsPage() {
         <div
           className={`flex items-center gap-2 rounded-md border p-3 text-xs ${
             feedback.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
-              : "border-red-200 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-red-200 bg-red-50 text-red-800"
           }`}
         >
           {feedback.type === "success" ? (
-            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
           ) : (
-            <AlertCircle className="h-4 w-4 text-red-600 dark:text-red-400" />
+            <AlertCircle className="h-4 w-4 text-red-600" />
           )}
           <span>{feedback.message}</span>
         </div>
@@ -141,11 +141,11 @@ export default function AdminApprovalsPage() {
         <CardContent>
           {loading ? (
             <div className="flex h-40 items-center justify-center">
-              <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C] dark:text-[#3B5BDB]" />
-              <span className="ml-2 text-sm text-[#5B6472] dark:text-[#9AA3B2]">{t("common.loading")}</span>
+              <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C]" />
+              <span className="ml-2 text-sm text-[#5B6472]">{t("common.loading")}</span>
             </div>
           ) : approvals.length === 0 ? (
-            <div className="p-8 text-center text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+            <div className="p-8 text-center text-xs text-[#5B6472]">
               Tiada permohonan tempahan menunggu kelulusan pada masa ini.
             </div>
           ) : (
@@ -160,11 +160,11 @@ export default function AdminApprovalsPage() {
                 return (
                   <div
                     key={app.id}
-                    className="flex flex-col gap-4 rounded-lg border border-[#E2E5EC] p-4 transition-all hover:border-[#1B3A8C]/50 dark:border-[#2A2F45] sm:flex-row sm:items-center sm:justify-between"
+                    className="flex flex-col gap-4 rounded-lg border border-[#E2E5EC] p-4 transition-all hover:border-[#1B3A8C]/50 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="space-y-1.5 text-xs">
                       <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-bold text-[#1B3A8C] dark:text-[#3B5BDB]">
+                        <span className="font-mono text-xs font-bold text-[#1B3A8C]">
                           {b.reference_code}
                         </span>
                         <Badge variant="pending" className="text-[10px]">
@@ -172,12 +172,12 @@ export default function AdminApprovalsPage() {
                         </Badge>
                       </div>
 
-                      <h3 className="text-sm font-bold text-[#111827] dark:text-[#F2F4F8]">
+                      <h3 className="text-sm font-bold text-[#111827]">
                         {b.title}
                       </h3>
 
-                      <div className="flex flex-wrap items-center gap-3 text-[#5B6472] dark:text-[#9AA3B2]">
-                        <span className="font-medium text-[#111827] dark:text-[#F2F4F8]">
+                      <div className="flex flex-wrap items-center gap-3 text-[#5B6472]">
+                        <span className="font-medium text-[#111827]">
                           Pemohon: {b.profiles?.full_name} ({b.profiles?.department || "RAC"})
                         </span>
                         <span>•</span>
@@ -196,7 +196,7 @@ export default function AdminApprovalsPage() {
                         {b.booking_items?.map((item: any) => (
                           <span
                             key={item.id}
-                            className="inline-flex items-center gap-1 rounded bg-[#F4F5F7] px-2 py-0.5 text-[10px] text-[#111827] dark:bg-[#24293D] dark:text-[#F2F4F8]"
+                            className="inline-flex items-center gap-1 rounded bg-[#F4F5F7] px-2 py-0.5 text-[10px] text-[#111827]"
                           >
                             {item.resources?.type === "meeting_room" ? (
                               <DoorOpen className="h-3 w-3 text-[#1B3A8C]" />
@@ -249,11 +249,11 @@ export default function AdminApprovalsPage() {
       {/* Modal Dialog Penolakan Permohonan (Sebab Wajib Diisi - PRD FR4.2) */}
       {rejectModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-lg border border-[#E2E5EC] bg-white p-5 shadow-xl dark:border-[#2A2F45] dark:bg-[#1A1E2E]">
+          <div className="w-full max-w-md rounded-lg border border-[#E2E5EC] bg-white p-5 shadow-xl">
             <h3 className="text-sm font-bold text-red-600">
               {t("approvals.rejectModalTitle")} ({rejectModal.part === "room" ? "Bilik" : "Peralatan"})
             </h3>
-            <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2] mt-1">
+            <p className="text-xs text-[#5B6472] mt-1">
               {t("approvals.rejectNotePlaceholder")}
             </p>
 
@@ -269,7 +269,7 @@ export default function AdminApprovalsPage() {
                   placeholder="Contoh: Bilik Mesyuarat 1 digunakan untuk Mesyuarat Lembaga Pengarah RAC."
                   value={rejectNote}
                   onChange={(e) => setRejectNote(e.target.value)}
-                  className="w-full rounded-md border border-[#E2E5EC] p-2 text-xs focus:ring-1 focus:ring-red-600 dark:border-[#2A2F45] dark:bg-[#24293D]"
+                  className="w-full rounded-md border border-[#E2E5EC] p-2 text-xs focus:ring-1 focus:ring-red-600"
                 />
               </div>
 

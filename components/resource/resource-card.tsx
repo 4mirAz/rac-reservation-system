@@ -43,12 +43,12 @@ export function ResourceCard({ resource, onSelectForBooking }: ResourceCardProps
       <CardHeader className="pb-3">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-[#1B3A8C]/10 text-[#1B3A8C] dark:bg-[#3B5BDB]/20 dark:text-[#3B5BDB]">
+            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-[#1B3A8C]/10 text-[#1B3A8C]">
               {isRoom ? <DoorOpen className="h-5 w-5" /> : <Laptop className="h-5 w-5" />}
             </div>
             <div>
               <CardTitle className="text-sm font-semibold">{resource.name}</CardTitle>
-              <span className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2]">
+              <span className="text-[11px] text-[#5B6472]">
                 {isRoom ? t("resource.meetingRooms") : t("resource.equipments")}
               </span>
             </div>
@@ -57,18 +57,18 @@ export function ResourceCard({ resource, onSelectForBooking }: ResourceCardProps
         </div>
       </CardHeader>
 
-      <CardContent className="space-y-2 py-0 text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+      <CardContent className="space-y-2 py-0 text-xs text-[#5B6472]">
         {/* Kapasiti atau Kuantiti Unit */}
         {isRoom ? (
-          <div className="flex items-center gap-1.5 font-medium text-[#111827] dark:text-[#F2F4F8]">
-            <Users className="h-4 w-4 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+          <div className="flex items-center gap-1.5 font-medium text-[#111827]">
+            <Users className="h-4 w-4 text-[#1B3A8C]" />
             <span>
               {t("common.capacity")}: <span className="font-bold">{resource.capacity} {t("resource.roomCapacity")}</span>
             </span>
           </div>
         ) : (
-          <div className="flex items-center gap-1.5 font-medium text-[#111827] dark:text-[#F2F4F8]">
-            <Laptop className="h-4 w-4 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+          <div className="flex items-center gap-1.5 font-medium text-[#111827]">
+            <Laptop className="h-4 w-4 text-[#1B3A8C]" />
             <span>
               {t("resource.totalUnits")}: <span className="font-bold">{resource.total_quantity} unit</span>
             </span>

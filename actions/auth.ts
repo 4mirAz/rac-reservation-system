@@ -128,7 +128,7 @@ export async function signUpStaff(input: SignUpInput): Promise<ActionResult<{ us
 /**
  * 2. Log Masuk Staf (signInStaff)
  */
-export async function signInStaff(input: LoginInput): Promise<ActionResult<{ userId: string }>> {
+export async function signInStaff(input: LoginInput): Promise<ActionResult<{ userId: string; role: string }>> {
   try {
     const validated = loginSchema.safeParse(input);
     if (!validated.success) {
@@ -196,7 +196,10 @@ export async function signInStaff(input: LoginInput): Promise<ActionResult<{ use
     revalidatePath("/", "layout");
     return {
       success: true,
-      data: { userId: data.user.id },
+      data: {
+        userId: data.user.id,
+        role: profile?.role || "staff",
+      },
     };
   } catch (err: any) {
     console.error("Ralat signInStaff:", err);
@@ -362,6 +365,18 @@ export async function updateUserStatusAndRole(input: UpdateUserStatusInput): Pro
     }
 
     const { userId, status, role } = validated.data;
+
+    // Sekat admin daripada menggantung atau menurunkan peranan akaun sendiri
+    if (userId === user.id) {
+      if (status !== "active" || (role && role !== "admin")) {
+        return {
+          success: false,
+          error: "Anda tidak boleh menggantung status atau menurunkan peranan akaun anda sendiri.",
+          code: "FORBIDDEN",
+        };
+      }
+    }
+
     const adminSupabase = createAdminClient();
 
     const payload: any = {

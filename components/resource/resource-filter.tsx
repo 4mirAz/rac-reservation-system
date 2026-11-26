@@ -26,10 +26,10 @@ export function ResourceFilter({
   const { t } = useI18n();
 
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-[#E2E5EC] bg-white p-3.5 dark:border-[#2A2F45] dark:bg-[#1A1E2E] sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-3 rounded-lg border border-[#E2E5EC] bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between">
       {/* Carian Nama */}
       <div className="relative flex-1">
-        <Search className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472] dark:text-[#9AA3B2]" />
+        <Search className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472]" />
         <Input
           placeholder={t("resource.searchPlaceholder")}
           value={search}

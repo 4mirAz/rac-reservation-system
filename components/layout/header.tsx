@@ -21,7 +21,6 @@ import {
 } from "lucide-react";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { LanguageToggle } from "./language-toggle";
-import { ThemeToggle } from "./theme-toggle";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -54,12 +53,15 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
     await signOutStaff();
   };
 
+  const userRole = user?.role || "staff";
+
+  // Menu staf vs pentadbir (Pemisahan Peranan)
   const navItems = [
-    { title: t("nav.calendar"), href: "/calendar", icon: CalendarDays },
-    { title: t("nav.myBookings"), href: "/bookings", icon: BookmarkCheck },
-    { title: t("nav.resources"), href: "/resources", icon: Layers },
-    { title: t("nav.waitingList"), href: "/waiting-list", icon: Clock },
-    { title: t("nav.notifications"), href: "/notifications", icon: Bell },
+    { title: t("nav.calendar"), href: "/calendar", icon: CalendarDays, roles: ["staff", "admin", "it_admin"] },
+    { title: t("nav.myBookings"), href: "/bookings", icon: BookmarkCheck, roles: ["staff"] },
+    { title: t("nav.resources"), href: "/resources", icon: Layers, roles: ["staff"] },
+    { title: t("nav.waitingList"), href: "/waiting-list", icon: Clock, roles: ["staff"] },
+    { title: t("nav.notifications"), href: "/notifications", icon: Bell, roles: ["staff", "admin", "it_admin"] },
   ];
 
   const adminItems = [
@@ -69,25 +71,25 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
     { title: t("nav.reports"), href: "/reports", icon: FileBarChart2, roles: ["admin", "it_admin"] },
   ];
 
-  const userRole = user?.role || "staff";
+  const filteredNav = navItems.filter((i) => i.roles.includes(userRole));
   const filteredAdmin = adminItems.filter((i) => i.roles.includes(userRole));
 
   return (
     <>
-      <header className="sticky top-0 z-40 flex h-16 w-full items-center justify-between border-b border-[#E2E5EC] bg-white px-3 sm:px-6 dark:border-[#2A2F45] dark:bg-[#1A1E2E]">
+      <header className="sticky top-0 z-40 flex h-16 w-full items-center justify-between border-b border-[#E2E5EC] bg-white px-3 sm:px-6 shadow-sm">
         {/* Bahagian Kiri: Hamburger Mobile & Logo RAC */}
         <div className="flex items-center gap-2 sm:gap-4">
           <Button
             variant="ghost"
             size="icon"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="h-9 w-9 md:hidden text-[#111827] dark:text-[#F2F4F8]"
+            className="h-9 w-9 md:hidden text-[#111827]"
             aria-label="Menu"
           >
             {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </Button>
 
-          <Link href="/calendar" className="flex items-center gap-2">
+          <Link href={userRole === "staff" ? "/calendar" : "/admin/approvals"} className="flex items-center gap-2">
             <div className="flex h-10 w-32 sm:w-36 items-center justify-center rounded bg-white px-1">
               <Image
                 src="/rac-logo.svg"
@@ -99,7 +101,7 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
               />
             </div>
           </Link>
-          <span className="hidden text-xs font-semibold text-[#5B6472] lg:inline dark:text-[#9AA3B2]">
+          <span className="hidden text-xs font-semibold text-[#5B6472] lg:inline">
             | {t("common.appName")}
           </span>
         </div>
@@ -107,18 +109,17 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
         {/* Bahagian Kanan: Utiliti & Profil */}
         <div className="flex items-center gap-2 sm:gap-3">
           <LanguageToggle />
-          <ThemeToggle />
 
           <Link href="/notifications">
             <Button
               variant="outline"
               size="icon"
-              className="relative h-8 w-8 rounded-md border-[#E2E5EC] bg-white text-[#5B6472] hover:text-[#111827] dark:border-[#2A2F45] dark:bg-[#1A1E2E] dark:text-[#9AA3B2] dark:hover:text-[#F2F4F8]"
+              className="relative h-8 w-8 rounded-md border-[#E2E5EC] bg-white text-[#5B6472] hover:text-[#111827] hover:border-[#CBD5E1]"
               aria-label={t("nav.notifications")}
             >
               <Bell className="h-4 w-4" />
               {unreadCount > 0 && (
-                <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#F5A800] px-1 text-[9px] font-bold text-black shadow-sm">
+                <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[10px] font-bold text-white shadow-sm animate-none">
                   {unreadCount > 9 ? "9+" : unreadCount}
                 </span>
               )}
@@ -128,33 +129,35 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
           {user ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button
-                  variant="outline"
-                  className="flex h-9 items-center gap-2 border-[#E2E5EC] bg-white px-2 text-xs font-medium dark:border-[#2A2F45] dark:bg-[#1A1E2E]"
+                <button
+                  className="flex items-center gap-2 rounded-full border border-[#E2E5EC] bg-white p-1 pr-2.5 text-left transition hover:bg-[#F4F5F7] focus:outline-none focus:ring-2 focus:ring-[#1B3A8C]/30"
+                  aria-label="Profil Pengguna"
                 >
-                  <div className="flex h-6 w-6 items-center justify-center rounded-full bg-[#1B3A8C] text-xs font-bold text-white dark:bg-[#3B5BDB]">
-                    {user.full_name?.charAt(0).toUpperCase() || "U"}
+                  <div className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1B3A8C] text-xs font-bold text-white">
+                    {user.full_name?.charAt(0).toUpperCase() || "S"}
                   </div>
-                  <span className="hidden max-w-[100px] truncate text-left sm:inline">
-                    {user.full_name}
-                  </span>
-                </Button>
+                  <div className="hidden sm:block text-left">
+                    <p className="text-xs font-semibold text-[#111827] leading-none truncate max-w-[120px]">
+                      {user.full_name || "Staf RAC"}
+                    </p>
+                    <p className="text-[10px] text-[#5B6472] leading-none mt-0.5 capitalize">
+                      {user.role === "admin" ? "Admin RAC" : user.role === "it_admin" ? "IT Admin" : "Staf RAC"}
+                    </p>
+                  </div>
+                </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56 text-xs">
-                <div className="px-2 py-1.5 text-left">
-                  <p className="font-semibold text-[#111827] dark:text-[#F2F4F8]">
-                    {user.full_name}
-                  </p>
-                  <p className="truncate text-[11px] text-[#5B6472] dark:text-[#9AA3B2]">
-                    {user.email}
-                  </p>
-                  <div className="mt-1.5 flex flex-wrap gap-1">
-                    <Badge variant="rac" className="text-[9px] py-0">
-                      {t(`roles.${user.role}`)}
+
+              <DropdownMenuContent align="end" className="w-56 text-xs bg-white border border-[#E2E5EC] shadow-md">
+                <div className="p-2">
+                  <p className="font-semibold text-xs text-[#111827]">{user.full_name}</p>
+                  <p className="text-[11px] text-[#5B6472] truncate">{user.email}</p>
+                  <div className="mt-1 flex items-center gap-1.5">
+                    <Badge variant="rac" className="text-[9px] uppercase px-1 py-0">
+                      {user.role === "admin" ? "Admin" : user.role === "it_admin" ? "IT Admin" : "Staff"}
                     </Badge>
                     <Badge
                       variant={user.status === "active" ? "approved" : "pending"}
-                      className="text-[9px] py-0"
+                      className="text-[9px] px-1 py-0"
                     >
                       {user.status === "active" ? t("auth.activeBadge") : t("auth.pendingBadge")}
                     </Badge>
@@ -162,7 +165,7 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
                 </div>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem asChild>
-                  <Link href="/profile" className="flex items-center gap-2 cursor-pointer">
+                  <Link href="/profile" className="flex items-center gap-2 cursor-pointer text-xs">
                     <User className="h-4 w-4 text-[#5B6472]" />
                     <span>{t("nav.profile")}</span>
                   </Link>
@@ -170,7 +173,7 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onClick={handleSignOut}
-                  className="flex items-center gap-2 text-red-600 focus:text-red-700 cursor-pointer"
+                  className="flex items-center gap-2 text-red-600 focus:text-red-700 cursor-pointer text-xs"
                 >
                   <LogOut className="h-4 w-4" />
                   <span>{t("nav.logout")}</span>
@@ -189,11 +192,11 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
 
       {/* Drawer Menu Navigasi Mudah Alih (Mobile Drawer) */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 md:hidden bg-black/40 backdrop-blur-none">
-          <div className="fixed inset-y-0 left-0 w-64 bg-white p-4 shadow-xl dark:bg-[#1A1E2E] flex flex-col justify-between">
+        <div className="fixed inset-0 z-50 md:hidden bg-black/40">
+          <div className="fixed inset-y-0 left-0 w-64 bg-white p-4 shadow-xl flex flex-col justify-between">
             <div className="space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-[#E2E5EC] dark:border-[#2A2F45]">
-                <span className="font-bold text-xs uppercase text-[#1B3A8C] dark:text-[#3B5BDB]">
+              <div className="flex items-center justify-between pb-3 border-b border-[#E2E5EC]">
+                <span className="font-bold text-xs uppercase text-[#1B3A8C]">
                   Menu Sistem RAC
                 </span>
                 <Button variant="ghost" size="icon" onClick={() => setMobileMenuOpen(false)} className="h-7 w-7">
@@ -202,7 +205,7 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
               </div>
 
               <nav className="space-y-1">
-                {navItems.map((item) => {
+                {filteredNav.map((item) => {
                   const Icon = item.icon;
                   const isActive = pathname === item.href;
                   return (
@@ -212,8 +215,8 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
                       onClick={() => setMobileMenuOpen(false)}
                       className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-xs font-semibold ${
                         isActive
-                          ? "bg-[#1B3A8C] text-white dark:bg-[#3B5BDB]"
-                          : "text-[#111827] hover:bg-[#F4F5F7] dark:text-[#F2F4F8] dark:hover:bg-[#24293D]"
+                          ? "bg-[#1B3A8C] text-white"
+                          : "text-[#111827] hover:bg-[#F4F5F7]"
                       }`}
                     >
                       <Icon className="h-4 w-4" />
@@ -224,7 +227,7 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
               </nav>
 
               {filteredAdmin.length > 0 && (
-                <div className="pt-2 border-t border-[#E2E5EC] dark:border-[#2A2F45]">
+                <div className="pt-2 border-t border-[#E2E5EC]">
                   <p className="px-3 mb-1 text-[10px] font-bold uppercase text-[#5B6472]">Pentadbir</p>
                   <nav className="space-y-1">
                     {filteredAdmin.map((item) => {
@@ -237,8 +240,8 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
                           onClick={() => setMobileMenuOpen(false)}
                           className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-xs font-semibold ${
                             isActive
-                              ? "bg-[#1B3A8C] text-white dark:bg-[#3B5BDB]"
-                              : "text-[#111827] hover:bg-[#F4F5F7] dark:text-[#F2F4F8] dark:hover:bg-[#24293D]"
+                              ? "bg-[#1B3A8C] text-white"
+                              : "text-[#111827] hover:bg-[#F4F5F7]"
                           }`}
                         >
                           <Icon className="h-4 w-4" />
@@ -251,7 +254,7 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
               )}
             </div>
 
-            <div className="pt-3 border-t border-[#E2E5EC] dark:border-[#2A2F45]">
+            <div className="pt-3 border-t border-[#E2E5EC]">
               <Button
                 variant="outline"
                 size="sm"

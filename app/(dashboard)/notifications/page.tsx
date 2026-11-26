@@ -44,11 +44,11 @@ export default function NotificationsPage() {
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-[#111827] dark:text-[#F2F4F8] flex items-center gap-2">
-            <Bell className="h-5 w-5 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+          <h1 className="text-xl font-bold tracking-tight text-[#111827] flex items-center gap-2">
+            <Bell className="h-5 w-5 text-[#1B3A8C]" />
             {t("nav.notifications")}
           </h1>
-          <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+          <p className="text-xs text-[#5B6472]">
             Makluman status permohonan, kelulusan, dan pelepasan slot sumber RAC.
           </p>
         </div>
@@ -76,11 +76,11 @@ export default function NotificationsPage() {
         <CardContent>
           {loading ? (
             <div className="flex h-40 items-center justify-center">
-              <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C] dark:text-[#3B5BDB]" />
-              <span className="ml-2 text-sm text-[#5B6472] dark:text-[#9AA3B2]">{t("common.loading")}</span>
+              <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C]" />
+              <span className="ml-2 text-sm text-[#5B6472]">{t("common.loading")}</span>
             </div>
           ) : notifs.length === 0 ? (
-            <div className="p-8 text-center text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+            <div className="p-8 text-center text-xs text-[#5B6472]">
               Tiada notifikasi baru.
             </div>
           ) : (
@@ -92,23 +92,23 @@ export default function NotificationsPage() {
                     key={n.id}
                     className={`flex flex-col gap-2 rounded-lg border p-3.5 text-xs transition-colors sm:flex-row sm:items-center sm:justify-between ${
                       !n.is_read
-                        ? "border-[#1B3A8C]/30 bg-blue-50/50 dark:border-[#3B5BDB]/40 dark:bg-blue-950/20"
-                        : "border-[#E2E5EC] bg-white dark:border-[#2A2F45] dark:bg-[#1A1E2E]"
+                        ? "border-[#1B3A8C]/30 bg-blue-50/50"
+                        : "border-[#E2E5EC] bg-white"
                     }`}
                   >
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-[#111827] dark:text-[#F2F4F8]">
+                        <span className="font-bold text-[#111827]">
                           {n.title}
                         </span>
                         {!n.is_read && (
                           <span className="h-2 w-2 rounded-full bg-[#F5A800]" />
                         )}
                       </div>
-                      <p className="text-[#5B6472] dark:text-[#9AA3B2]">
+                      <p className="text-[#5B6472]">
                         {n.body}
                       </p>
-                      <p className="text-[10px] text-[#5B6472] dark:text-[#9AA3B2]">
+                      <p className="text-[10px] text-[#5B6472]">
                         {format(date, "d MMM yyyy, HH:mm", { locale: dateLocale })}
                       </p>
                     </div>
@@ -120,7 +120,7 @@ export default function NotificationsPage() {
                             variant="ghost"
                             size="sm"
                             onClick={() => handleMarkOne(n.id)}
-                            className="h-7 text-xs text-[#1B3A8C] dark:text-[#3B5BDB]"
+                            className="h-7 text-xs text-[#1B3A8C]"
                           >
                             Lihat Tempahan
                             <ArrowRight className="ml-1 h-3 w-3" />

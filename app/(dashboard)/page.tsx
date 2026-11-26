@@ -27,60 +27,60 @@ export default async function DashboardHomePage() {
     <div className="space-y-6">
       {/* Header Dashboard */}
       <div>
-        <h1 className="text-xl font-bold tracking-tight text-[#111827] dark:text-[#F2F4F8]">
+        <h1 className="text-xl font-bold tracking-tight text-[#111827]">
           Papan Pemuka RAC
         </h1>
-        <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">
-          Selamat kembali, <span className="font-semibold text-[#111827] dark:text-[#F2F4F8]">{profile?.full_name || "Staf RAC"}</span>.
+        <p className="text-xs text-[#5B6472]">
+          Selamat kembali, <span className="font-semibold text-[#111827]">{profile?.full_name || "Staf RAC"}</span>.
         </p>
       </div>
 
       {/* Grid Kad Metrik (PRD 4 kad nombor ringkas atas) */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card className="p-4">
-          <div className="flex items-center justify-between text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+          <div className="flex items-center justify-between text-xs text-[#5B6472]">
             <span>Tempahan Saya</span>
-            <BookmarkCheck className="h-4 w-4 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+            <BookmarkCheck className="h-4 w-4 text-[#1B3A8C]" />
           </div>
-          <p className="mt-2 text-2xl font-bold text-[#111827] dark:text-[#F2F4F8]">
+          <p className="mt-2 text-2xl font-bold text-[#111827]">
             {myBookings.length}
           </p>
-          <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2] mt-0.5">Jumlah rekod peribadi</p>
+          <p className="text-[11px] text-[#5B6472] mt-0.5">Jumlah rekod peribadi</p>
         </Card>
 
         <Card className="p-4">
-          <div className="flex items-center justify-between text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+          <div className="flex items-center justify-between text-xs text-[#5B6472]">
             <span>Menunggu Kelulusan</span>
             <Clock className="h-4 w-4 text-[#F5A800]" />
           </div>
-          <p className="mt-2 text-2xl font-bold text-[#111827] dark:text-[#F2F4F8]">
+          <p className="mt-2 text-2xl font-bold text-[#111827]">
             {(profile?.role === "admin" || profile?.role === "it_admin") ? pendingApprovals.length : pendingCount}
           </p>
-          <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2] mt-0.5">
+          <p className="text-[11px] text-[#5B6472] mt-0.5">
             {(profile?.role === "admin" || profile?.role === "it_admin") ? "Tindakan pegawai" : "Permohonan anda"}
           </p>
         </Card>
 
         <Card className="p-4">
-          <div className="flex items-center justify-between text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+          <div className="flex items-center justify-between text-xs text-[#5B6472]">
             <span>Bilik Mesyuarat Aktif</span>
             <CalendarDays className="h-4 w-4 text-emerald-600" />
           </div>
-          <p className="mt-2 text-2xl font-bold text-[#111827] dark:text-[#F2F4F8]">
+          <p className="mt-2 text-2xl font-bold text-[#111827]">
             {roomsCount}
           </p>
-          <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2] mt-0.5">BM-01 hingga BM-10</p>
+          <p className="text-[11px] text-[#5B6472] mt-0.5">BM-01 hingga BM-10</p>
         </Card>
 
         <Card className="p-4">
-          <div className="flex items-center justify-between text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+          <div className="flex items-center justify-between text-xs text-[#5B6472]">
             <span>Peralatan IT Tersedia</span>
-            <Layers className="h-4 w-4 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+            <Layers className="h-4 w-4 text-[#1B3A8C]" />
           </div>
-          <p className="mt-2 text-2xl font-bold text-[#111827] dark:text-[#F2F4F8]">
+          <p className="mt-2 text-2xl font-bold text-[#111827]">
             {equipmentUnitsCount}
           </p>
-          <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2] mt-0.5">Unit peralatan didaftar</p>
+          <p className="text-[11px] text-[#5B6472] mt-0.5">Unit peralatan didaftar</p>
         </Card>
       </div>
 
@@ -105,12 +105,12 @@ export default async function DashboardHomePage() {
             </Link>
           </CardHeader>
           <CardContent>
-            <div className="rounded-lg border border-[#E2E5EC] bg-white p-6 text-center dark:border-[#2A2F45] dark:bg-[#1A1E2E]">
-              <CalendarDays className="mx-auto h-8 w-8 text-[#1B3A8C] dark:text-[#3B5BDB] mb-2" />
-              <p className="text-sm font-semibold text-[#111827] dark:text-[#F2F4F8]">
+            <div className="rounded-lg border border-[#E2E5EC] bg-white p-6 text-center">
+              <CalendarDays className="mx-auto h-8 w-8 text-[#1B3A8C] mb-2" />
+              <p className="text-sm font-semibold text-[#111827]">
                 Tempah Tanpa WhatsApp & Logbook Kertas
               </p>
-              <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2] mt-1 max-w-md mx-auto">
+              <p className="text-xs text-[#5B6472] mt-1 max-w-md mx-auto">
                 Pilih tarikh dan masa yang dikehendaki untuk bilik mesyuarat bersama peralatan IT (Projector, Laptop, Media) dalam satu borang.
               </p>
               <div className="mt-4">
@@ -140,23 +140,23 @@ export default async function DashboardHomePage() {
               ) : (
                 <div className="space-y-2.5">
                   {pendingApprovals.slice(0, 3).map((app: any) => (
-                    <div key={app.id} className="rounded border border-[#E2E5EC] p-2.5 dark:border-[#2A2F45]">
+                    <div key={app.id} className="rounded border border-[#E2E5EC] p-2.5">
                       <div className="flex items-center justify-between">
-                        <span className="font-mono font-bold text-[#1B3A8C] dark:text-[#3B5BDB]">
+                        <span className="font-mono font-bold text-[#1B3A8C]">
                           {app.bookings?.reference_code}
                         </span>
                         <Badge variant="pending" className="text-[9px]">Menunggu</Badge>
                       </div>
-                      <p className="font-medium text-[#111827] truncate mt-1 dark:text-[#F2F4F8]">
+                      <p className="font-medium text-[#111827] truncate mt-1">
                         {app.bookings?.title}
                       </p>
-                      <p className="text-[10px] text-[#5B6472] dark:text-[#9AA3B2]">
+                      <p className="text-[10px] text-[#5B6472]">
                         {app.bookings?.profiles?.full_name}
                       </p>
                     </div>
                   ))}
                   <Link href="/admin/approvals">
-                    <Button variant="ghost" size="sm" className="w-full text-xs text-[#1B3A8C] dark:text-[#3B5BDB] mt-2">
+                    <Button variant="ghost" size="sm" className="w-full text-xs text-[#1B3A8C] mt-2">
                       Lihat Semua Queue Kelulusan
                       <ArrowRight className="ml-1 h-3 w-3" />
                     </Button>
@@ -168,22 +168,22 @@ export default async function DashboardHomePage() {
             ) : (
               <div className="space-y-2.5">
                 {myBookings.slice(0, 3).map((b) => (
-                  <div key={b.id} className="rounded border border-[#E2E5EC] p-2.5 dark:border-[#2A2F45]">
+                  <div key={b.id} className="rounded border border-[#E2E5EC] p-2.5">
                     <div className="flex items-center justify-between">
-                      <span className="font-mono font-bold text-[#1B3A8C] dark:text-[#3B5BDB]">
+                      <span className="font-mono font-bold text-[#1B3A8C]">
                         {b.reference_code}
                       </span>
                       <Badge variant={b.status === "approved" ? "approved" : "pending"} className="text-[9px]">
                         {b.status}
                       </Badge>
                     </div>
-                    <p className="font-medium text-[#111827] truncate mt-1 dark:text-[#F2F4F8]">
+                    <p className="font-medium text-[#111827] truncate mt-1">
                       {b.title}
                     </p>
                   </div>
                 ))}
                 <Link href="/bookings">
-                  <Button variant="ghost" size="sm" className="w-full text-xs text-[#1B3A8C] dark:text-[#3B5BDB] mt-2">
+                  <Button variant="ghost" size="sm" className="w-full text-xs text-[#1B3A8C] mt-2">
                     Lihat Semua Tempahan
                     <ArrowRight className="ml-1 h-3 w-3" />
                   </Button>

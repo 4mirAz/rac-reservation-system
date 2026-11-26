@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { getUsersList, activateUser, updateUserStatusAndRole } from "@/actions/auth";
+import { createClient } from "@/lib/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +19,7 @@ export default function AdminUsersPage() {
   const { t } = useI18n();
   const [users, setUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
@@ -29,7 +31,13 @@ export default function AdminUsersPage() {
   };
 
   useEffect(() => {
-    fetchUsers();
+    async function init() {
+      const supabase = createClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) setCurrentUserId(user.id);
+      fetchUsers();
+    }
+    init();
   }, []);
 
   const handleActivate = async (userId: string) => {
@@ -82,10 +90,10 @@ export default function AdminUsersPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold tracking-tight text-[#111827] dark:text-[#F2F4F8]">
+        <h1 className="text-xl font-bold tracking-tight text-[#111827]">
           {t("adminUsers.title")}
         </h1>
-        <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+        <p className="text-xs text-[#5B6472]">
           {t("adminUsers.subtitle")}
         </p>
       </div>
@@ -94,14 +102,14 @@ export default function AdminUsersPage() {
         <div
           className={`flex items-center gap-2 rounded-md border p-3 text-xs ${
             feedback.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
-              : "border-red-200 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-red-200 bg-red-50 text-red-800"
           }`}
         >
           {feedback.type === "success" ? (
-            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
           ) : (
-            <AlertCircle className="h-4 w-4 text-red-600 dark:text-red-400" />
+            <AlertCircle className="h-4 w-4 text-red-600" />
           )}
           <span>{feedback.message}</span>
         </div>
@@ -117,19 +125,19 @@ export default function AdminUsersPage() {
         <CardContent className="p-0">
           {loading ? (
             <div className="flex h-40 items-center justify-center">
-              <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C] dark:text-[#3B5BDB]" />
-              <span className="ml-2 text-sm text-[#5B6472] dark:text-[#9AA3B2]">
+              <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C]" />
+              <span className="ml-2 text-sm text-[#5B6472]">
                 {t("common.loading")}
               </span>
             </div>
           ) : users.length === 0 ? (
-            <div className="p-6 text-center text-sm text-[#5B6472] dark:text-[#9AA3B2]">
+            <div className="p-6 text-center text-sm text-[#5B6472]">
               Tiada pengguna dijumpai.
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="border-y border-[#E2E5EC] bg-[#F4F5F7] font-semibold text-[#5B6472] dark:border-[#2A2F45] dark:bg-[#24293D] dark:text-[#9AA3B2]">
+                <thead className="border-y border-[#E2E5EC] bg-[#F4F5F7] font-semibold text-[#5B6472]">
                   <tr>
                     <th className="px-4 py-3">{t("adminUsers.name")}</th>
                     <th className="px-4 py-3">{t("adminUsers.email")}</th>
@@ -139,18 +147,18 @@ export default function AdminUsersPage() {
                     <th className="px-4 py-3 text-right">{t("common.actions")}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E2E5EC] dark:divide-[#2A2F45]">
+                <tbody className="divide-y divide-[#E2E5EC]">
                   {users.map((u) => {
                     const isProcessing = processingId === u.id;
                     return (
-                      <tr key={u.id} className="hover:bg-[#F4F5F7]/50 dark:hover:bg-[#24293D]/30">
-                        <td className="px-4 py-3 font-medium text-[#111827] dark:text-[#F2F4F8]">
+                      <tr key={u.id} className="hover:bg-[#F4F5F7]/50">
+                        <td className="px-4 py-3 font-medium text-[#111827]">
                           {u.full_name}
                         </td>
-                        <td className="px-4 py-3 text-[#5B6472] dark:text-[#9AA3B2]">
+                        <td className="px-4 py-3 text-[#5B6472]">
                           {u.email}
                         </td>
-                        <td className="px-4 py-3 text-[#5B6472] dark:text-[#9AA3B2]">
+                        <td className="px-4 py-3 text-[#5B6472]">
                           {u.department || "-"}
                         </td>
                         <td className="px-4 py-3">
@@ -191,62 +199,68 @@ export default function AdminUsersPage() {
                               </Button>
                             )}
 
-                            {/* Dropdown Aksi Lanjut */}
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-7 w-7"
-                                  disabled={isProcessing}
-                                >
-                                  <MoreVertical className="h-3.5 w-3.5" />
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end" className="w-44 text-xs">
-                                {u.role !== "admin" && (
-                                  <DropdownMenuItem
-                                    onClick={() => handleRoleChange(u.id, "admin", u.status)}
+                            {u.id === currentUserId ? (
+                              <Badge variant="rac" className="text-[10px] font-semibold px-2 py-0.5">
+                                Akaun Anda
+                              </Badge>
+                            ) : (
+                              /* Dropdown Aksi Lanjut */
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-7 w-7"
+                                    disabled={isProcessing}
                                   >
-                                    <Shield className="mr-2 h-3.5 w-3.5 text-[#1B3A8C]" />
-                                    {t("adminUsers.makeAdmin")}
-                                  </DropdownMenuItem>
-                                )}
-                                {u.role !== "it_admin" && (
-                                  <DropdownMenuItem
-                                    onClick={() => handleRoleChange(u.id, "it_admin", u.status)}
-                                  >
-                                    <Shield className="mr-2 h-3.5 w-3.5 text-blue-600" />
-                                    {t("adminUsers.makeItAdmin")}
-                                  </DropdownMenuItem>
-                                )}
-                                {u.role !== "staff" && (
-                                  <DropdownMenuItem
-                                    onClick={() => handleRoleChange(u.id, "staff", u.status)}
-                                  >
-                                    {t("adminUsers.makeStaff")}
-                                  </DropdownMenuItem>
-                                )}
+                                    <MoreVertical className="h-3.5 w-3.5" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="w-44 text-xs">
+                                  {u.role !== "admin" && (
+                                    <DropdownMenuItem
+                                      onClick={() => handleRoleChange(u.id, "admin", u.status)}
+                                    >
+                                      <Shield className="mr-2 h-3.5 w-3.5 text-[#1B3A8C]" />
+                                      {t("adminUsers.makeAdmin")}
+                                    </DropdownMenuItem>
+                                  )}
+                                  {u.role !== "it_admin" && (
+                                    <DropdownMenuItem
+                                      onClick={() => handleRoleChange(u.id, "it_admin", u.status)}
+                                    >
+                                      <Shield className="mr-2 h-3.5 w-3.5 text-blue-600" />
+                                      {t("adminUsers.makeItAdmin")}
+                                    </DropdownMenuItem>
+                                  )}
+                                  {u.role !== "staff" && (
+                                    <DropdownMenuItem
+                                      onClick={() => handleRoleChange(u.id, "staff", u.status)}
+                                    >
+                                      {t("adminUsers.makeStaff")}
+                                    </DropdownMenuItem>
+                                  )}
 
-                                {u.status === "active" ? (
-                                  <DropdownMenuItem
-                                    className="text-red-600 focus:text-red-700"
-                                    onClick={() => handleStatusChange(u.id, "suspended", u.role)}
-                                  >
-                                    <Ban className="mr-2 h-3.5 w-3.5" />
-                                    {t("adminUsers.suspend")}
-                                  </DropdownMenuItem>
-                                ) : (
-                                  <DropdownMenuItem
-                                    className="text-emerald-600 focus:text-emerald-700"
-                                    onClick={() => handleStatusChange(u.id, "active", u.role)}
-                                  >
-                                    <Check className="mr-2 h-3.5 w-3.5" />
-                                    {t("adminUsers.activate")}
-                                  </DropdownMenuItem>
-                                )}
-                              </DropdownMenuContent>
-                            </DropdownMenu>
+                                  {u.status === "active" ? (
+                                    <DropdownMenuItem
+                                      className="text-red-600 focus:text-red-700"
+                                      onClick={() => handleStatusChange(u.id, "suspended", u.role)}
+                                    >
+                                      <Ban className="mr-2 h-3.5 w-3.5" />
+                                      {t("adminUsers.suspend")}
+                                    </DropdownMenuItem>
+                                  ) : (
+                                    <DropdownMenuItem
+                                      className="text-emerald-600 focus:text-emerald-700"
+                                      onClick={() => handleStatusChange(u.id, "active", u.role)}
+                                    >
+                                      <Check className="mr-2 h-3.5 w-3.5" />
+                                      {t("adminUsers.activate")}
+                                    </DropdownMenuItem>
+                                  )}
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            )}
                           </div>
                         </td>
                       </tr>

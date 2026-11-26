@@ -15,7 +15,7 @@ export default function CalendarPage() {
   const [profile, setProfile] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
-  // State untuk Booking Drawer
+  // State untuk Booking Drawer (hanya untuk staf)
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [drawerDate, setDrawerDate] = useState<Date>(new Date());
   const [drawerHour, setDrawerHour] = useState<number>(9);
@@ -25,67 +25,99 @@ export default function CalendarPage() {
     async function loadData() {
       setLoading(true);
       const res = await listResources();
-      setResources(res);
 
       const supabase = createClient();
       const { data: { user } } = await supabase.auth.getUser();
+      let userProfile: any = null;
+
       if (user) {
         const { data: prof } = await supabase
           .from("profiles")
           .select("role, status, full_name")
           .eq("id", user.id)
           .single();
+        userProfile = prof;
         setProfile(prof);
       }
+
+      // Tapis sumber mengikut peranan untuk mengelakkan kekeliruan:
+      // Admin: Pantauan 10 bilik mesyuarat
+      // IT Admin: Pantauan alatan IT
+      // Staff: Semua sumber untuk membuat tempahan
+      if (userProfile?.role === "admin") {
+        setResources(res.filter((r) => r.type === "meeting_room"));
+      } else if (userProfile?.role === "it_admin") {
+        setResources(res.filter((r) => r.type === "equipment"));
+      } else {
+        setResources(res);
+      }
+
       setLoading(false);
     }
     loadData();
   }, []);
 
   const handleSlotClick = (date: Date, hour: number, _minute: number, resourceId?: string) => {
-    setDrawerDate(date);
-    setDrawerHour(hour);
-    setDrawerResourceId(resourceId);
-    setIsDrawerOpen(true);
+    if (profile?.role === "staff") {
+      setDrawerDate(date);
+      setDrawerHour(hour);
+      setDrawerResourceId(resourceId);
+      setIsDrawerOpen(true);
+    }
   };
 
   const handleOpenNewBooking = () => {
-    setDrawerDate(new Date());
-    setDrawerHour(9);
-    setDrawerResourceId(undefined);
-    setIsDrawerOpen(true);
+    if (profile?.role === "staff") {
+      setDrawerDate(new Date());
+      setDrawerHour(9);
+      setDrawerResourceId(undefined);
+      setIsDrawerOpen(true);
+    }
   };
 
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C] dark:text-[#3B5BDB]" />
-        <span className="ml-2 text-sm text-[#5B6472] dark:text-[#9AA3B2]">{t("common.loading")}</span>
+        <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C]" />
+        <span className="ml-2 text-sm text-[#5B6472]">{t("common.loading")}</span>
       </div>
     );
   }
+
+  const isStaff = profile?.role === "staff";
 
   return (
     <div className="space-y-5">
       {/* Header Halaman Kalendar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-[#111827] dark:text-[#F2F4F8] flex items-center gap-2">
-            <CalendarDays className="h-5 w-5 text-[#1B3A8C] dark:text-[#3B5BDB]" />
-            {t("calendar.title")}
+          <h1 className="text-xl font-bold tracking-tight text-[#111827] flex items-center gap-2">
+            <CalendarDays className="h-5 w-5 text-[#1B3A8C]" />
+            {profile?.role === "admin"
+              ? "Kalendar Pantauan Bilik Mesyuarat"
+              : profile?.role === "it_admin"
+              ? "Kalendar Pantauan Peralatan IT"
+              : t("calendar.title")}
           </h1>
-          <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">
-            {t("calendar.subtitle")}
+          <p className="text-xs text-[#5B6472]">
+            {profile?.role === "admin"
+              ? "Pantauan status dan jadual tempahan 10 Bilik Mesyuarat RAC (Mod Pantauan Sahaja)."
+              : profile?.role === "it_admin"
+              ? "Pantauan status dan jadual penggunaan Peralatan IT RAC (Mod Pantauan Sahaja)."
+              : t("calendar.subtitle")}
           </p>
         </div>
 
-        <Button
-          onClick={handleOpenNewBooking}
-          className="bg-[#1B3A8C] hover:bg-[#142A66] text-white text-xs h-9"
-        >
-          <Plus className="mr-1.5 h-4 w-4" />
-          {t("calendar.clickToBook")}
-        </Button>
+        {/* Butang tempah HANYA dipaparkan untuk Staf RAC */}
+        {isStaff && (
+          <Button
+            onClick={handleOpenNewBooking}
+            className="bg-[#1B3A8C] hover:bg-[#142A66] text-white text-xs h-9 shadow-sm"
+          >
+            <Plus className="mr-1.5 h-4 w-4" />
+            {t("calendar.clickToBook")}
+          </Button>
+        )}
       </div>
 
       {/* Komponen Kalendar Interaktif */}
@@ -95,18 +127,20 @@ export default function CalendarPage() {
         onSlotClick={handleSlotClick}
       />
 
-      {/* Drawer Tempahan Baharu */}
-      <BookingDrawer
-        isOpen={isDrawerOpen}
-        onClose={() => setIsDrawerOpen(false)}
-        resources={resources}
-        initialDate={drawerDate}
-        initialHour={drawerHour}
-        initialResourceId={drawerResourceId}
-        onSuccess={() => {
-          // Re-fetch calendar events
-        }}
-      />
+      {/* Drawer Tempahan Baharu (Hanya untuk Staf) */}
+      {isStaff && (
+        <BookingDrawer
+          isOpen={isDrawerOpen}
+          onClose={() => setIsDrawerOpen(false)}
+          resources={resources}
+          initialDate={drawerDate}
+          initialHour={drawerHour}
+          initialResourceId={drawerResourceId}
+          onSuccess={() => {
+            // Success callback
+          }}
+        />
+      )}
     </div>
   );
 }

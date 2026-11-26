@@ -138,11 +138,11 @@ export default function AdminResourcesPage() {
       {/* Header Halaman */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-[#111827] dark:text-[#F2F4F8] flex items-center gap-2">
-            <Settings2 className="h-5 w-5 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+          <h1 className="text-xl font-bold tracking-tight text-[#111827] flex items-center gap-2">
+            <Settings2 className="h-5 w-5 text-[#1B3A8C]" />
             {t("nav.adminResources")}
           </h1>
-          <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+          <p className="text-xs text-[#5B6472]">
             {userRole === "admin"
               ? "Pengurusan 10 Bilik Mesyuarat RAC (Kapasiti, Aras, Kemudahan)"
               : "Pengurusan Peralatan IT RAC (Kuantiti, Status, Penyelenggaraan)"}
@@ -159,14 +159,14 @@ export default function AdminResourcesPage() {
         <div
           className={`flex items-center gap-2 rounded-md border p-3 text-xs ${
             feedback.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
-              : "border-red-200 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-red-200 bg-red-50 text-red-800"
           }`}
         >
           {feedback.type === "success" ? (
-            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
           ) : (
-            <AlertCircle className="h-4 w-4 text-red-600 dark:text-red-400" />
+            <AlertCircle className="h-4 w-4 text-red-600" />
           )}
           <span>{feedback.message}</span>
         </div>
@@ -185,17 +185,17 @@ export default function AdminResourcesPage() {
         <CardContent className="p-0">
           {loading ? (
             <div className="flex h-40 items-center justify-center">
-              <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C] dark:text-[#3B5BDB]" />
-              <span className="ml-2 text-sm text-[#5B6472] dark:text-[#9AA3B2]">{t("common.loading")}</span>
+              <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C]" />
+              <span className="ml-2 text-sm text-[#5B6472]">{t("common.loading")}</span>
             </div>
           ) : displayedResources.length === 0 ? (
-            <div className="p-6 text-center text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+            <div className="p-6 text-center text-xs text-[#5B6472]">
               Tiada sumber didaftarkan.
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="border-y border-[#E2E5EC] bg-[#F4F5F7] font-semibold text-[#5B6472] dark:border-[#2A2F45] dark:bg-[#24293D] dark:text-[#9AA3B2]">
+                <thead className="border-y border-[#E2E5EC] bg-[#F4F5F7] font-semibold text-[#5B6472]">
                   <tr>
                     <th className="px-4 py-3">Nama Sumber</th>
                     <th className="px-4 py-3">Jenis</th>
@@ -205,19 +205,19 @@ export default function AdminResourcesPage() {
                     <th className="px-4 py-3 text-right">Tindakan</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E2E5EC] dark:divide-[#2A2F45]">
+                <tbody className="divide-y divide-[#E2E5EC]">
                   {displayedResources.map((r) => (
-                    <tr key={r.id} className="hover:bg-[#F4F5F7]/50 dark:hover:bg-[#24293D]/30">
-                      <td className="px-4 py-3 font-semibold text-[#111827] dark:text-[#F2F4F8]">
+                    <tr key={r.id} className="hover:bg-[#F4F5F7]/50">
+                      <td className="px-4 py-3 font-semibold text-[#111827]">
                         {r.name}
                       </td>
-                      <td className="px-4 py-3 text-[#5B6472] dark:text-[#9AA3B2]">
+                      <td className="px-4 py-3 text-[#5B6472]">
                         {r.type === "meeting_room" ? t("resource.meetingRooms") : t("resource.equipments")}
                       </td>
-                      <td className="px-4 py-3 text-[#111827] dark:text-[#F2F4F8]">
+                      <td className="px-4 py-3 text-[#111827]">
                         {r.type === "meeting_room" ? `${r.capacity} pax` : `${r.total_quantity} unit`}
                       </td>
-                      <td className="px-4 py-3 text-[#5B6472] dark:text-[#9AA3B2]">
+                      <td className="px-4 py-3 text-[#5B6472]">
                         {r.location || "-"}
                       </td>
                       <td className="px-4 py-3">
@@ -244,7 +244,7 @@ export default function AdminResourcesPage() {
                             variant="ghost"
                             size="icon"
                             onClick={() => handleOpenEdit(r)}
-                            className="h-7 w-7 text-[#1B3A8C] dark:text-[#3B5BDB]"
+                            className="h-7 w-7 text-[#1B3A8C]"
                           >
                             <Edit2 className="h-3.5 w-3.5" />
                           </Button>
@@ -270,9 +270,9 @@ export default function AdminResourcesPage() {
       {/* Modal Borang Tambah / Edit Sumber */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-lg border border-[#E2E5EC] bg-white p-5 shadow-xl dark:border-[#2A2F45] dark:bg-[#1A1E2E]">
-            <div className="flex items-center justify-between pb-3 border-b border-[#E2E5EC] dark:border-[#2A2F45]">
-              <h3 className="text-sm font-bold text-[#111827] dark:text-[#F2F4F8]">
+          <div className="w-full max-w-md rounded-lg border border-[#E2E5EC] bg-white p-5 shadow-xl">
+            <div className="flex items-center justify-between pb-3 border-b border-[#E2E5EC]">
+              <h3 className="text-sm font-bold text-[#111827]">
                 {editingId ? t("resource.editResource") : userRole === "admin" ? t("resource.addRoom") : t("resource.addEquipment")}
               </h3>
               <Button variant="ghost" size="icon" onClick={() => setIsModalOpen(false)} className="h-7 w-7">
@@ -357,7 +357,7 @@ export default function AdminResourcesPage() {
                 <select
                   value={status}
                   onChange={(e: any) => setStatus(e.target.value)}
-                  className="w-full rounded-md border border-[#E2E5EC] bg-white p-2 text-xs text-[#111827] dark:border-[#2A2F45] dark:bg-[#1A1E2E] dark:text-[#F2F4F8]"
+                  className="w-full rounded-md border border-[#E2E5EC] bg-white p-2 text-xs text-[#111827]"
                 >
                   <option value="active">{t("resource.activeStatus")}</option>
                   <option value="maintenance">{t("resource.maintenanceStatus")}</option>
@@ -366,7 +366,7 @@ export default function AdminResourcesPage() {
                 </select>
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E5EC] dark:border-[#2A2F45]">
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E5EC]">
                 <Button
                   type="button"
                   variant="outline"

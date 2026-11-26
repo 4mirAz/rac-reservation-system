@@ -72,6 +72,15 @@ export async function createBooking(input: CreateBookingInput): Promise<ActionRe
       };
     }
 
+    // Peraturan Pemisahan Peranan: Hanya Staf RAC sahaja dibenarkan membuat tempahan
+    if (profile?.role !== "staff") {
+      return {
+        success: false,
+        error: "Akaun pentadbir tidak dibenarkan membuat tempahan.",
+        code: "FORBIDDEN",
+      };
+    }
+
     // Validasi input zod
     const validated = bookingSchema.safeParse(input);
     if (!validated.success) {
@@ -451,7 +460,7 @@ export async function cancelBooking(bookingId: string, reason?: string): Promise
     const adminSupabase = createAdminClient();
     const { data: booking } = await adminSupabase
       .from("bookings")
-      .select("*, booking_items(resource_id)")
+      .select("*, booking_items(resource_id, resources(type))")
       .eq("id", bookingId)
       .single();
 
@@ -537,16 +546,55 @@ export async function cancelBooking(bookingId: string, reason?: string): Promise
         return { success: false, error: reqErr.message, code: "DB_ERROR" };
       }
 
-      // Hantar notifikasi kepada Admin
-      const { data: admins } = await adminSupabase.from("profiles").select("id").eq("role", "admin");
-      if (admins && admins.length > 0) {
-        const notifs = admins.map((adm) => ({
-          user_id: adm.id,
-          type: "cancel_request",
-          booking_id: bookingId,
-          title: "Permohonan Batal Tempahan (<2 Jam)",
-          body: `Permohonan batal untuk ${booking.reference_code}: "${reason.trim()}"`,
-        }));
+      // Periksa jenis sumber yang terlibat (bilik atau peralatan IT)
+      const hasRoom = booking.booking_items?.some(
+        (item: any) => item.resources?.type === "meeting_room"
+      );
+      const hasEquipment = booking.booking_items?.some(
+        (item: any) => item.resources?.type === "equipment"
+      );
+
+      const notifs: any[] = [];
+
+      // Hantar notifikasi cancel_request kepada Admin jika melibatkan bilik
+      if (hasRoom || (!hasRoom && !hasEquipment)) {
+        const { data: admins } = await adminSupabase
+          .from("profiles")
+          .select("id")
+          .eq("role", "admin");
+        if (admins) {
+          for (const adm of admins) {
+            notifs.push({
+              user_id: adm.id,
+              type: "cancel_request",
+              booking_id: bookingId,
+              title: "Permohonan Batal Tempahan Bilik (<2 Jam)",
+              body: `Permohonan batal bilik untuk ${booking.reference_code}: "${reason.trim()}"`,
+            });
+          }
+        }
+      }
+
+      // Hantar notifikasi cancel_request kepada IT Admin jika melibatkan alatan IT
+      if (hasEquipment) {
+        const { data: itAdmins } = await adminSupabase
+          .from("profiles")
+          .select("id")
+          .eq("role", "it_admin");
+        if (itAdmins) {
+          for (const itAdm of itAdmins) {
+            notifs.push({
+              user_id: itAdm.id,
+              type: "cancel_request",
+              booking_id: bookingId,
+              title: "Permohonan Batal Peralatan IT (<2 Jam)",
+              body: `Permohonan batal alatan IT untuk ${booking.reference_code}: "${reason.trim()}"`,
+            });
+          }
+        }
+      }
+
+      if (notifs.length > 0) {
         await adminSupabase.from("notifications").insert(notifs);
       }
 

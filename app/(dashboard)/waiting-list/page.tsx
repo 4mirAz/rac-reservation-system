@@ -2,10 +2,12 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { ms as msLocale, enUS } from "date-fns/locale";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { getMyWaitingList, claimWaitingList, leaveWaitingList } from "@/actions/waiting-list";
+import { createClient } from "@/lib/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -13,6 +15,7 @@ import { Clock, DoorOpen, Laptop, CheckCircle2, AlertCircle, Loader2, ArrowRight
 
 export default function WaitingListPage() {
   const { t, locale } = useI18n();
+  const router = useRouter();
   const dateLocale = locale === "ms" ? msLocale : enUS;
 
   const [waitingItems, setWaitingItems] = useState<any[]>([]);
@@ -28,7 +31,19 @@ export default function WaitingListPage() {
   };
 
   useEffect(() => {
-    fetchWaiting();
+    async function checkRole() {
+      const supabase = createClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+        if (profile?.role === "admin" || profile?.role === "it_admin") {
+          router.replace("/admin/approvals");
+          return;
+        }
+      }
+      fetchWaiting();
+    }
+    checkRole();
   }, []);
 
   const handleClaim = async (id: string) => {
@@ -61,11 +76,11 @@ export default function WaitingListPage() {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-xl font-bold tracking-tight text-[#111827] dark:text-[#F2F4F8] flex items-center gap-2">
-          <Clock className="h-5 w-5 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+        <h1 className="text-xl font-bold tracking-tight text-[#111827] flex items-center gap-2">
+          <Clock className="h-5 w-5 text-[#1B3A8C]" />
           {t("waitingList.title")}
         </h1>
-        <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+        <p className="text-xs text-[#5B6472]">
           {t("waitingList.subtitle")}
         </p>
       </div>
@@ -74,14 +89,14 @@ export default function WaitingListPage() {
         <div
           className={`flex items-center gap-2 rounded-md border p-3 text-xs ${
             feedback.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
-              : "border-red-200 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-red-200 bg-red-50 text-red-800"
           }`}
         >
           {feedback.type === "success" ? (
-            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
           ) : (
-            <AlertCircle className="h-4 w-4 text-red-600 dark:text-red-400" />
+            <AlertCircle className="h-4 w-4 text-red-600" />
           )}
           <span>{feedback.message}</span>
         </div>
@@ -97,11 +112,11 @@ export default function WaitingListPage() {
         <CardContent>
           {loading ? (
             <div className="flex h-40 items-center justify-center">
-              <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C] dark:text-[#3B5BDB]" />
-              <span className="ml-2 text-sm text-[#5B6472] dark:text-[#9AA3B2]">{t("common.loading")}</span>
+              <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C]" />
+              <span className="ml-2 text-sm text-[#5B6472]">{t("common.loading")}</span>
             </div>
           ) : waitingItems.length === 0 ? (
-            <div className="p-8 text-center text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+            <div className="p-8 text-center text-xs text-[#5B6472]">
               Tiada permohonan senarai menunggu aktif pada masa ini.
             </div>
           ) : (
@@ -116,13 +131,13 @@ export default function WaitingListPage() {
                     key={item.id}
                     className={`flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between ${
                       isNotified
-                        ? "border-amber-400 bg-amber-50/60 dark:border-amber-700 dark:bg-amber-950/40"
-                        : "border-[#E2E5EC] bg-white dark:border-[#2A2F45] dark:bg-[#1A1E2E]"
+                        ? "border-amber-400 bg-amber-50/60"
+                        : "border-[#E2E5EC] bg-white"
                     }`}
                   >
                     <div className="space-y-1 text-xs">
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-[#111827] dark:text-[#F2F4F8]">
+                        <span className="font-bold text-[#111827]">
                           {item.resources?.name}
                         </span>
                         <Badge variant={isNotified ? "pending" : "outline"} className="text-[10px]">
@@ -130,12 +145,12 @@ export default function WaitingListPage() {
                         </Badge>
                       </div>
 
-                      <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2]">
+                      <p className="text-[11px] text-[#5B6472]">
                         Slot Dihasratkan: {format(start, "d MMM yyyy, HH:mm", { locale: dateLocale })} - {format(end, "HH:mm")}
                       </p>
 
                       {isNotified && item.expires_at && (
-                        <p className="text-xs font-semibold text-amber-900 dark:text-amber-200">
+                        <p className="text-xs font-semibold text-amber-900">
                           Tamat Tuntutan 2 Jam: {format(new Date(item.expires_at), "HH:mm")} (Sila tuntut sebelum tamat!)
                         </p>
                       )}

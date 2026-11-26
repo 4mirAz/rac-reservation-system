@@ -35,37 +35,6 @@
 
     --radius: 0.5rem;
   }
-
-  .dark {
-    --background: 231 36% 9%; /* #0F1220 */
-    --foreground: 220 20% 96%; /* #F2F4F8 */
-
-    --card: 229 28% 14%; /* #1A1E2E */
-    --card-foreground: 220 20% 96%;
-
-    --popover: 229 28% 14%;
-    --popover-foreground: 220 20% 96%;
-
-    --primary: 228 68% 55%; /* #3B5BDB - Biru RAC Dark */
-    --primary-foreground: 0 0% 100%;
-    --primary-hover: 228 68% 48%;
-
-    --secondary: 229 24% 20%;
-    --secondary-foreground: 220 20% 96%;
-
-    --muted: 229 24% 18%;
-    --muted-foreground: 219 14% 65%; /* #9AA3B2 */
-
-    --accent: 43 100% 60%; /* #FFC531 - Kuning RAC Dark */
-    --accent-foreground: 231 36% 9%;
-
-    --destructive: 0 62% 30%;
-    --destructive-foreground: 0 0% 98%;
-
-    --border: 229 24% 22%; /* #2A2F45 */
-    --input: 229 24% 22%;
-    --ring: 228 68% 55%;
-  }
 }
 
 @layer base {

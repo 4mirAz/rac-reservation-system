@@ -36,12 +36,21 @@ export async function joinWaitingList(input: {
 
     const { data: profile } = await supabase
       .from("profiles")
-      .select("status")
+      .select("status, role")
       .eq("id", user.id)
       .single();
 
     if (profile?.status !== "active") {
       return { success: false, error: "Akaun anda belum diaktifkan oleh Admin.", code: "ACCOUNT_PENDING" };
+    }
+
+    // Peraturan Pemisahan Peranan: Hanya Staf RAC sahaja boleh menyertai waiting list
+    if (profile?.role !== "staff") {
+      return {
+        success: false,
+        error: "Akaun pentadbir tidak dibenarkan menyertai senarai menunggu.",
+        code: "FORBIDDEN",
+      };
     }
 
     // Masukkan ke dalam waiting list

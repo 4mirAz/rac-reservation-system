@@ -67,8 +67,8 @@ export default function BookingDetailPage() {
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C] dark:text-[#3B5BDB]" />
-        <span className="ml-2 text-sm text-[#5B6472] dark:text-[#9AA3B2]">{t("common.loading")}</span>
+        <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C]" />
+        <span className="ml-2 text-sm text-[#5B6472]">{t("common.loading")}</span>
       </div>
     );
   }
@@ -158,14 +158,14 @@ export default function BookingDetailPage() {
           </Link>
           <div>
             <div className="flex items-center gap-2">
-              <span className="font-mono text-sm font-bold text-[#1B3A8C] dark:text-[#3B5BDB]">
+              <span className="font-mono text-sm font-bold text-[#1B3A8C]">
                 {booking.reference_code}
               </span>
               <Badge variant={booking.status === "approved" ? "approved" : "pending"} className="text-xs">
                 {t(`statuses.${booking.status}`)}
               </Badge>
             </div>
-            <h1 className="text-lg font-bold text-[#111827] dark:text-[#F2F4F8]">
+            <h1 className="text-lg font-bold text-[#111827]">
               {booking.title}
             </h1>
           </div>
@@ -188,14 +188,14 @@ export default function BookingDetailPage() {
         <div
           className={`flex items-center gap-2 rounded-md border p-3 text-xs ${
             feedback.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
-              : "border-red-200 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-red-200 bg-red-50 text-red-800"
           }`}
         >
           {feedback.type === "success" ? (
-            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
           ) : (
-            <AlertCircle className="h-4 w-4 text-red-600 dark:text-red-400" />
+            <AlertCircle className="h-4 w-4 text-red-600" />
           )}
           <span>{feedback.message}</span>
         </div>
@@ -203,7 +203,7 @@ export default function BookingDetailPage() {
 
       {/* Makluman Permohonan Batal jika wujud */}
       {booking.cancel_requested_at && (
-        <div className="rounded-md border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
+        <div className="rounded-md border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-900">
           <p className="font-bold">Permohonan Pembatalan Sedang Diproses Pentadbir</p>
           <p className="mt-1">
             Sebab pembatalan: <span className="italic">"{booking.cancel_request_reason}"</span>
@@ -221,26 +221,26 @@ export default function BookingDetailPage() {
             <CardContent className="space-y-3 text-xs">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="flex items-center gap-2">
-                  <Calendar className="h-4 w-4 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+                  <Calendar className="h-4 w-4 text-[#1B3A8C]" />
                   <div>
-                    <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2]">{t("common.date")}</p>
+                    <p className="text-[11px] text-[#5B6472]">{t("common.date")}</p>
                     <p className="font-semibold">{format(start, "EEEE, d MMMM yyyy", { locale: dateLocale })}</p>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <Clock className="h-4 w-4 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+                  <Clock className="h-4 w-4 text-[#1B3A8C]" />
                   <div>
-                    <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2]">{t("common.time")}</p>
+                    <p className="text-[11px] text-[#5B6472]">{t("common.time")}</p>
                     <p className="font-semibold">{format(start, "HH:mm")} - {format(end, "HH:mm")} (Waktu Malaysia)</p>
                   </div>
                 </div>
               </div>
 
               {booking.purpose && (
-                <div className="pt-2 border-t border-[#E2E5EC] dark:border-[#2A2F45]">
-                  <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2] mb-1">{t("booking.purposeLabel")}</p>
-                  <p className="text-xs bg-[#F4F5F7] p-2.5 rounded dark:bg-[#24293D]">{booking.purpose}</p>
+                <div className="pt-2 border-t border-[#E2E5EC]">
+                  <p className="text-[11px] text-[#5B6472] mb-1">{t("booking.purposeLabel")}</p>
+                  <p className="text-xs bg-[#F4F5F7] p-2.5 rounded">{booking.purpose}</p>
                 </div>
               )}
             </CardContent>
@@ -254,14 +254,14 @@ export default function BookingDetailPage() {
             <CardContent className="space-y-3 text-xs">
               {/* Bilik Mesyuarat */}
               {roomItem ? (
-                <div className="flex items-center justify-between rounded-md border border-[#E2E5EC] p-3 dark:border-[#2A2F45]">
+                <div className="flex items-center justify-between rounded-md border border-[#E2E5EC] p-3">
                   <div className="flex items-center gap-2.5">
-                    <div className="flex h-8 w-8 items-center justify-center rounded bg-[#1B3A8C]/10 text-[#1B3A8C] dark:bg-[#3B5BDB]/20 dark:text-[#3B5BDB]">
+                    <div className="flex h-8 w-8 items-center justify-center rounded bg-[#1B3A8C]/10 text-[#1B3A8C]">
                       <DoorOpen className="h-4 w-4" />
                     </div>
                     <div>
-                      <p className="font-bold text-[#111827] dark:text-[#F2F4F8]">{roomItem.resources?.name}</p>
-                      <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2]">
+                      <p className="font-bold text-[#111827]">{roomItem.resources?.name}</p>
+                      <p className="text-[11px] text-[#5B6472]">
                         Kapasiti: {roomItem.resources?.capacity} orang • {roomItem.resources?.location}
                       </p>
                     </div>
@@ -276,20 +276,20 @@ export default function BookingDetailPage() {
 
               {/* Peralatan IT */}
               {equipmentItems.length > 0 && (
-                <div className="space-y-2 pt-2 border-t border-[#E2E5EC] dark:border-[#2A2F45]">
-                  <p className="font-semibold text-[#111827] dark:text-[#F2F4F8]">Peralatan IT:</p>
+                <div className="space-y-2 pt-2 border-t border-[#E2E5EC]">
+                  <p className="font-semibold text-[#111827]">Peralatan IT:</p>
                   {equipmentItems.map((item: any) => {
                     const isReturned = !!item.returned_at;
                     return (
                       <div
                         key={item.id}
-                        className="flex items-center justify-between rounded-md border border-[#E2E5EC] p-2.5 dark:border-[#2A2F45]"
+                        className="flex items-center justify-between rounded-md border border-[#E2E5EC] p-2.5"
                       >
                         <div className="flex items-center gap-2">
-                          <Laptop className="h-4 w-4 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+                          <Laptop className="h-4 w-4 text-[#1B3A8C]" />
                           <div>
-                            <p className="font-medium text-[#111827] dark:text-[#F2F4F8]">{item.resources?.name}</p>
-                            <p className="text-[10px] text-[#5B6472] dark:text-[#9AA3B2]">
+                            <p className="font-medium text-[#111827]">{item.resources?.name}</p>
+                            <p className="text-[10px] text-[#5B6472]">
                               Kuantiti: {item.quantity} unit
                             </p>
                           </div>
@@ -333,7 +333,7 @@ export default function BookingDetailPage() {
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                <ShieldCheck className="h-4 w-4 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+                <ShieldCheck className="h-4 w-4 text-[#1B3A8C]" />
                 Status Kelulusan Selari
               </CardTitle>
               <CardDescription className="text-[11px]">
@@ -343,18 +343,18 @@ export default function BookingDetailPage() {
             <CardContent className="space-y-4 text-xs">
               {/* Bahagian Kelulusan Bilik (Admin RAC) */}
               {roomApproval && (
-                <div className="rounded-md border border-[#E2E5EC] p-3 space-y-1.5 dark:border-[#2A2F45]">
+                <div className="rounded-md border border-[#E2E5EC] p-3 space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-[#111827] dark:text-[#F2F4F8]">
+                    <span className="font-bold text-[#111827]">
                       {t("booking.roomPart")}
                     </span>
                     {getDecisionBadge(roomApproval.decision)}
                   </div>
-                  <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2]">
+                  <p className="text-[11px] text-[#5B6472]">
                     Pelulus: Admin RAC
                   </p>
                   {roomApproval.note && (
-                    <div className="text-[11px] bg-red-50 text-red-900 p-2 rounded border border-red-200 dark:bg-red-950/40 dark:border-red-900 dark:text-red-200">
+                    <div className="text-[11px] bg-red-50 text-red-900 p-2 rounded border border-red-200">
                       <span className="font-semibold">{t("booking.rejectReason")}:</span> {roomApproval.note}
                     </div>
                   )}
@@ -363,18 +363,18 @@ export default function BookingDetailPage() {
 
               {/* Bahagian Kelulusan Peralatan IT (IT Admin RAC) */}
               {equipmentApproval && (
-                <div className="rounded-md border border-[#E2E5EC] p-3 space-y-1.5 dark:border-[#2A2F45]">
+                <div className="rounded-md border border-[#E2E5EC] p-3 space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-[#111827] dark:text-[#F2F4F8]">
+                    <span className="font-bold text-[#111827]">
                       {t("booking.equipmentPart")}
                     </span>
                     {getDecisionBadge(equipmentApproval.decision)}
                   </div>
-                  <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2]">
+                  <p className="text-[11px] text-[#5B6472]">
                     Pelulus: IT Admin RAC
                   </p>
                   {equipmentApproval.note && (
-                    <div className="text-[11px] bg-red-50 text-red-900 p-2 rounded border border-red-200 dark:bg-red-950/40 dark:border-red-900 dark:text-red-200">
+                    <div className="text-[11px] bg-red-50 text-red-900 p-2 rounded border border-red-200">
                       <span className="font-semibold">{t("booking.rejectReason")}:</span> {equipmentApproval.note}
                     </div>
                   )}
@@ -382,7 +382,7 @@ export default function BookingDetailPage() {
               )}
 
               {/* Info Pemohon */}
-              <div className="pt-2 border-t border-[#E2E5EC] text-[11px] text-[#5B6472] dark:border-[#2A2F45] dark:text-[#9AA3B2]">
+              <div className="pt-2 border-t border-[#E2E5EC] text-[11px] text-[#5B6472]">
                 <p><span className="font-semibold">Pemohon:</span> {booking.profiles?.full_name}</p>
                 <p><span className="font-semibold">Emel:</span> {booking.profiles?.email}</p>
                 <p><span className="font-semibold">Jabatan:</span> {booking.profiles?.department || "-"}</p>
@@ -395,11 +395,11 @@ export default function BookingDetailPage() {
       {/* Modal Dialog Pembatalan Tempahan */}
       {isCancelModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-lg border border-[#E2E5EC] bg-white p-5 shadow-xl dark:border-[#2A2F45] dark:bg-[#1A1E2E]">
-            <h3 className="text-sm font-bold text-[#111827] dark:text-[#F2F4F8]">
+          <div className="w-full max-w-md rounded-lg border border-[#E2E5EC] bg-white p-5 shadow-xl">
+            <h3 className="text-sm font-bold text-[#111827]">
               {hoursBeforeStart > 2 ? t("booking.cancelBooking") : t("booking.cancelRequestTitle")}
             </h3>
-            <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2] mt-1">
+            <p className="text-xs text-[#5B6472] mt-1">
               {hoursBeforeStart > 2
                 ? t("booking.cancelConfirm")
                 : t("booking.cancelRequestDesc")}
@@ -415,7 +415,7 @@ export default function BookingDetailPage() {
                 placeholder="Nyatakan sebab pembatalan..."
                 value={cancelReason}
                 onChange={(e) => setCancelReason(e.target.value)}
-                className="w-full rounded-md border border-[#E2E5EC] p-2 text-xs focus:ring-1 focus:ring-[#1B3A8C] dark:border-[#2A2F45] dark:bg-[#24293D]"
+                className="w-full rounded-md border border-[#E2E5EC] p-2 text-xs focus:ring-1 focus:ring-[#1B3A8C]"
               />
             </div>
 

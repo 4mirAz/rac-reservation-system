@@ -26,43 +26,49 @@ export function Sidebar({ userRole = "staff", accountStatus = "active" }: Sideba
   const pathname = usePathname();
   const { t } = useI18n();
 
+  // Menu Utama: Tempahan Saya & Senarai Menunggu HANYA untuk staf biasa
   const mainNav = [
     {
-      title: t("nav.calendar"),
+      title: userRole === "staff" ? t("nav.calendar") : "Kalendar Pantauan",
       href: "/calendar",
       icon: CalendarDays,
+      roles: ["staff", "admin", "it_admin"],
     },
     {
       title: t("nav.myBookings"),
       href: "/bookings",
       icon: BookmarkCheck,
+      roles: ["staff"], // Sembunyi daripada admin & it_admin
     },
     {
       title: t("nav.resources"),
       href: "/resources",
       icon: Layers,
+      roles: ["staff"],
     },
     {
       title: t("nav.waitingList"),
       href: "/waiting-list",
       icon: Clock,
+      roles: ["staff"], // Sembunyi daripada admin & it_admin
     },
     {
       title: t("nav.notifications"),
       href: "/notifications",
       icon: Bell,
+      roles: ["staff", "admin", "it_admin"],
     },
   ];
 
   const adminNav = [
     {
-      title: t("nav.adminApprovals"),
+      title: userRole === "it_admin" ? "Kelulusan & Pulangan IT" : t("nav.adminApprovals"),
       href: "/admin/approvals",
       icon: CheckSquare,
       roles: ["admin", "it_admin"],
     },
     {
-      title: t("nav.adminResources"),
+      title: userRole === "admin" ? "Urus 10 Bilik Mesyuarat" : "Urus Peralatan IT",
       href: "/admin/resources",
       icon: Settings2,
       roles: ["admin", "it_admin"],
@@ -81,14 +87,15 @@ export function Sidebar({ userRole = "staff", accountStatus = "active" }: Sideba
     },
   ];
 
+  const filteredMainNav = mainNav.filter((item) => item.roles.includes(userRole));
   const filteredAdminNav = adminNav.filter((item) => item.roles.includes(userRole));
 
   return (
-    <aside className="hidden md:flex md:w-60 md:shrink-0 flex-col border-r border-[#E2E5EC] bg-[#F4F5F7] dark:border-[#2A2F45] dark:bg-[#1A1E2E]">
+    <aside className="hidden md:flex md:w-60 md:shrink-0 flex-col border-r border-[#E2E5EC] bg-[#F4F5F7]">
       <div className="flex-1 space-y-5 px-3 py-4">
         {/* Notis status pending jika akaun belum aktif */}
         {accountStatus === "pending" && (
-          <div className="rounded-md border border-amber-300 bg-[#FEF3C7] p-2.5 text-xs text-[#92400E] dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+          <div className="rounded-md border border-amber-300 bg-[#FEF3C7] p-2.5 text-xs text-[#92400E]">
             <p className="font-semibold">{t("auth.pendingBadge")}</p>
             <p className="mt-1 text-[11px] leading-relaxed">
               {t("auth.pendingNotice")}
@@ -96,42 +103,15 @@ export function Sidebar({ userRole = "staff", accountStatus = "active" }: Sideba
           </div>
         )}
 
-        {/* Menu Utama */}
-        <div>
-          <p className="mb-2 px-3 text-[11px] font-bold uppercase tracking-wider text-[#5B6472] dark:text-[#9AA3B2]">
-            Menu Utama
-          </p>
-          <nav className="space-y-1">
-            {mainNav.map((item) => {
-              const Icon = item.icon;
-              const isActive = pathname === item.href;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-xs font-semibold transition-colors ${
-                    isActive
-                      ? "bg-[#1B3A8C] text-white dark:bg-[#3B5BDB]"
-                      : "text-[#111827] hover:bg-[#E2E5EC] dark:text-[#F2F4F8] dark:hover:bg-[#24293D]"
-                  }`}
-                >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span>{item.title}</span>
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-
-        {/* Menu Pentadbiran RAC */}
+        {/* Menu Pentadbiran (Dipaparkan di atas untuk Admin & IT Admin) */}
         {filteredAdminNav.length > 0 && (
           <div>
             <div className="mb-2 flex items-center justify-between px-3">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#5B6472] dark:text-[#9AA3B2]">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#5B6472]">
                 {t("nav.admin")}
               </span>
-              <Badge variant="rac" className="text-[9px] uppercase px-1 py-0">
-                {userRole === "admin" ? "Admin" : "IT Admin"}
+              <Badge variant="rac" className="text-[9px] uppercase px-1.5 py-0 font-semibold">
+                {userRole === "admin" ? "Admin Bilik" : "IT Admin"}
               </Badge>
             </div>
             <nav className="space-y-1">
@@ -144,8 +124,8 @@ export function Sidebar({ userRole = "staff", accountStatus = "active" }: Sideba
                     href={item.href}
                     className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-xs font-semibold transition-colors ${
                       isActive
-                        ? "bg-[#1B3A8C] text-white dark:bg-[#3B5BDB]"
-                        : "text-[#111827] hover:bg-[#E2E5EC] dark:text-[#F2F4F8] dark:hover:bg-[#24293D]"
+                        ? "bg-[#1B3A8C] text-white shadow-sm"
+                        : "text-[#111827] hover:bg-[#E2E5EC]"
                     }`}
                   >
                     <Icon className="h-4 w-4 shrink-0" />
@@ -156,14 +136,41 @@ export function Sidebar({ userRole = "staff", accountStatus = "active" }: Sideba
             </nav>
           </div>
         )}
+
+        {/* Menu Utama / Pantauan */}
+        <div>
+          <p className="mb-2 px-3 text-[11px] font-bold uppercase tracking-wider text-[#5B6472]">
+            {userRole === "staff" ? "Menu Utama" : "Pantauan & Utiliti"}
+          </p>
+          <nav className="space-y-1">
+            {filteredMainNav.map((item) => {
+              const Icon = item.icon;
+              const isActive = pathname === item.href;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-xs font-semibold transition-colors ${
+                    isActive
+                      ? "bg-[#1B3A8C] text-white shadow-sm"
+                      : "text-[#111827] hover:bg-[#E2E5EC]"
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>{item.title}</span>
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
       </div>
 
       {/* Footer Info Sidebar */}
-      <div className="border-t border-[#E2E5EC] p-3 text-center text-xs text-[#5B6472] dark:border-[#2A2F45] dark:text-[#9AA3B2]">
-        <p className="font-semibold text-[#111827] dark:text-[#F2F4F8]">
+      <div className="border-t border-[#E2E5EC] p-3 text-center text-xs text-[#5B6472]">
+        <p className="font-semibold text-[#111827]">
           Railway Assets Corp.
         </p>
-        <p className="text-[10px] text-[#5B6472] dark:text-[#9AA3B2]">
+        <p className="text-[10px] text-[#5B6472]">
           Shared Resource System
         </p>
       </div>

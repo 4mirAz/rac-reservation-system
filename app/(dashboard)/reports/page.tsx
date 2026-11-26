@@ -46,8 +46,8 @@ export default function ReportsPage() {
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C] dark:text-[#3B5BDB]" />
-        <span className="ml-2 text-sm text-[#5B6472] dark:text-[#9AA3B2]">{t("common.loading")}</span>
+        <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C]" />
+        <span className="ml-2 text-sm text-[#5B6472]">{t("common.loading")}</span>
       </div>
     );
   }
@@ -57,11 +57,11 @@ export default function ReportsPage() {
       {/* Header Halaman */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-[#111827] dark:text-[#F2F4F8] flex items-center gap-2">
-            <FileBarChart2 className="h-5 w-5 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+          <h1 className="text-xl font-bold tracking-tight text-[#111827] flex items-center gap-2">
+            <FileBarChart2 className="h-5 w-5 text-[#1B3A8C]" />
             {t("reports.title")}
           </h1>
-          <p className="text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+          <p className="text-xs text-[#5B6472]">
             {t("reports.subtitle")}
           </p>
         </div>
@@ -84,52 +84,52 @@ export default function ReportsPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {/* Jumlah Tempahan */}
         <Card className="p-4">
-          <div className="flex items-center justify-between text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+          <div className="flex items-center justify-between text-xs text-[#5B6472]">
             <span>{t("reports.totalBookings")}</span>
-            <TrendingUp className="h-4 w-4 text-[#1B3A8C] dark:text-[#3B5BDB]" />
+            <TrendingUp className="h-4 w-4 text-[#1B3A8C]" />
           </div>
-          <p className="mt-2 text-2xl font-bold text-[#111827] dark:text-[#F2F4F8]">
+          <p className="mt-2 text-2xl font-bold text-[#111827]">
             {data?.totalBookings || 0}
           </p>
-          <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2] mt-0.5">Keseluruhan tempahan</p>
+          <p className="text-[11px] text-[#5B6472] mt-0.5">Keseluruhan tempahan</p>
         </Card>
 
         {/* Kadar Double-Booking (Patut 0% selepas sistem dibina) */}
-        <Card className="p-4 border-emerald-300 dark:border-emerald-800">
-          <div className="flex items-center justify-between text-xs text-emerald-800 dark:text-emerald-300">
+        <Card className="p-4 border-emerald-300">
+          <div className="flex items-center justify-between text-xs text-emerald-800">
             <span>{t("reports.doubleBookingRate")}</span>
-            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
           </div>
-          <p className="mt-2 text-2xl font-bold text-emerald-700 dark:text-emerald-400">
+          <p className="mt-2 text-2xl font-bold text-emerald-700">
             {data?.doubleBookingCount || 0}%
           </p>
-          <p className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-0.5 font-medium">
+          <p className="text-[11px] text-emerald-600 mt-0.5 font-medium">
             {t("reports.targetZero")}
           </p>
         </Card>
 
         {/* Purata Masa Kelulusan */}
         <Card className="p-4">
-          <div className="flex items-center justify-between text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+          <div className="flex items-center justify-between text-xs text-[#5B6472]">
             <span>{t("reports.avgApprovalTime")}</span>
             <Clock className="h-4 w-4 text-[#F5A800]" />
           </div>
-          <p className="mt-2 text-2xl font-bold text-[#111827] dark:text-[#F2F4F8]">
+          <p className="mt-2 text-2xl font-bold text-[#111827]">
             {data?.avgApprovalHours || 0} <span className="text-sm font-normal text-[#5B6472]">jam</span>
           </p>
-          <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2] mt-0.5">Dari permohonan ke keputusan</p>
+          <p className="text-[11px] text-[#5B6472] mt-0.5">Dari permohonan ke keputusan</p>
         </Card>
 
         {/* Kadar Pembatalan */}
         <Card className="p-4">
-          <div className="flex items-center justify-between text-xs text-[#5B6472] dark:text-[#9AA3B2]">
+          <div className="flex items-center justify-between text-xs text-[#5B6472]">
             <span>{t("reports.cancellationRate")}</span>
             <XCircle className="h-4 w-4 text-red-500" />
           </div>
-          <p className="mt-2 text-2xl font-bold text-[#111827] dark:text-[#F2F4F8]">
+          <p className="mt-2 text-2xl font-bold text-[#111827]">
             {data?.cancelRate || 0}%
           </p>
-          <p className="text-[11px] text-[#5B6472] dark:text-[#9AA3B2] mt-0.5">Batal & permohonan batal</p>
+          <p className="text-[11px] text-[#5B6472] mt-0.5">Batal & permohonan batal</p>
         </Card>
       </div>
 
@@ -148,12 +148,12 @@ export default function ReportsPage() {
             ) : (
               <div className="space-y-3 text-xs">
                 {data.mostUsedResources.map((res, idx) => (
-                  <div key={idx} className="flex items-center justify-between border-b border-[#E2E5EC] pb-2 dark:border-[#2A2F45]">
+                  <div key={idx} className="flex items-center justify-between border-b border-[#E2E5EC] pb-2">
                     <div className="flex items-center gap-2">
                       <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#1B3A8C] text-[10px] font-bold text-white">
                         {idx + 1}
                       </span>
-                      <span className="font-semibold text-[#111827] dark:text-[#F2F4F8]">{res.resourceName}</span>
+                      <span className="font-semibold text-[#111827]">{res.resourceName}</span>
                     </div>
                     <Badge variant="outline">{res.count} kali tempahan</Badge>
                   </div>
@@ -177,9 +177,9 @@ export default function ReportsPage() {
             ) : (
               <div className="space-y-3 text-xs">
                 {data.bookingsByMonth.map((m, idx) => (
-                  <div key={idx} className="flex items-center justify-between border-b border-[#E2E5EC] pb-2 dark:border-[#2A2F45]">
+                  <div key={idx} className="flex items-center justify-between border-b border-[#E2E5EC] pb-2">
                     <span className="font-mono font-medium">{m.month}</span>
-                    <span className="font-bold text-[#1B3A8C] dark:text-[#3B5BDB]">{m.count} tempahan</span>
+                    <span className="font-bold text-[#1B3A8C]">{m.count} tempahan</span>
                   </div>
                 ))}
               </div>

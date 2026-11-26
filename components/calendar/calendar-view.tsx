@@ -22,7 +22,7 @@ import { useI18n } from "@/components/providers/i18n-provider";
 import { getCalendarWeek } from "@/actions/resources";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Clock, Plus, Loader2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, Loader2 } from "lucide-react";
 
 interface CalendarViewProps {
   resources: any[];
@@ -136,7 +136,7 @@ export function CalendarView({
   return (
     <div className="space-y-4">
       {/* Bar Kawalan Atas: Navigasi Tarikh, Pilihan View, & Filter Sumber */}
-      <div className="flex flex-col gap-3 rounded-lg border border-[#E2E5EC] bg-white p-3 dark:border-[#2A2F45] dark:bg-[#1A1E2E] sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-lg border border-[#E2E5EC] bg-white p-3 shadow-xs sm:flex-row sm:items-center sm:justify-between">
         {/* Butang Navigasi Tarikh */}
         <div className="flex items-center gap-1.5 sm:gap-2">
           <Button variant="outline" size="sm" onClick={handleToday} className="h-8 text-xs font-semibold px-2.5">
@@ -150,7 +150,7 @@ export function CalendarView({
               <ChevronRight className="h-4 w-4" />
             </Button>
           </div>
-          <span className="text-xs font-bold text-[#111827] dark:text-[#F2F4F8] ml-1">
+          <span className="text-xs font-bold text-[#111827] ml-1">
             {format(currentDate, "MMMM yyyy", { locale: dateLocale })}
           </span>
           {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#1B3A8C] ml-2" />}
@@ -161,9 +161,15 @@ export function CalendarView({
           <select
             value={selectedResource}
             onChange={(e) => setSelectedResource(e.target.value)}
-            className="h-8 max-w-[200px] truncate rounded-md border border-[#E2E5EC] bg-white px-2 text-xs text-[#111827] focus:outline-none focus:ring-1 focus:ring-[#1B3A8C] dark:border-[#2A2F45] dark:bg-[#1A1E2E] dark:text-[#F2F4F8]"
+            className="h-8 max-w-[220px] truncate rounded-md border border-[#E2E5EC] bg-white px-2 text-xs text-[#111827] focus:outline-none focus:ring-1 focus:ring-[#1B3A8C]"
           >
-            <option value="all">{t("calendar.allRooms")}</option>
+            <option value="all">
+              {userRole === "admin"
+                ? "Semua 10 Bilik Mesyuarat"
+                : userRole === "it_admin"
+                ? "Semua Peralatan IT"
+                : t("calendar.allRooms")}
+            </option>
             {resources.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.name} ({r.type === "meeting_room" ? `${r.capacity} pax` : `${r.total_quantity} unit`})
@@ -171,14 +177,14 @@ export function CalendarView({
             ))}
           </select>
 
-          <div className="flex rounded-md border border-[#E2E5EC] bg-[#F4F5F7] p-0.5 dark:border-[#2A2F45] dark:bg-[#24293D]">
+          <div className="flex rounded-md border border-[#E2E5EC] bg-[#F4F5F7] p-0.5">
             <Button
               type="button"
               size="sm"
               variant={view === "week" ? "default" : "ghost"}
               onClick={() => setView("week")}
               className={`h-7 px-2.5 text-xs font-medium ${
-                view === "week" ? "bg-[#1B3A8C] text-white" : ""
+                view === "week" ? "bg-[#1B3A8C] text-white shadow-xs" : "text-[#5B6472]"
               }`}
             >
               {t("calendar.weekView")}
@@ -189,7 +195,7 @@ export function CalendarView({
               variant={view === "day" ? "default" : "ghost"}
               onClick={() => setView("day")}
               className={`h-7 px-2.5 text-xs font-medium ${
-                view === "day" ? "bg-[#1B3A8C] text-white" : ""
+                view === "day" ? "bg-[#1B3A8C] text-white shadow-xs" : "text-[#5B6472]"
               }`}
             >
               {t("calendar.dayView")}
@@ -200,7 +206,7 @@ export function CalendarView({
               variant={view === "month" ? "default" : "ghost"}
               onClick={() => setView("month")}
               className={`h-7 px-2.5 text-xs font-medium ${
-                view === "month" ? "bg-[#1B3A8C] text-white" : ""
+                view === "month" ? "bg-[#1B3A8C] text-white shadow-xs" : "text-[#5B6472]"
               }`}
             >
               {t("calendar.monthView")}
@@ -211,19 +217,19 @@ export function CalendarView({
 
       {/* Paparan Kalendar (Mingguan / Harian / Bulanan) */}
       {view === "month" ? (
-        <div className="overflow-x-auto rounded-lg border border-[#E2E5EC] bg-white shadow-sm dark:border-[#2A2F45] dark:bg-[#1A1E2E]">
+        <div className="overflow-x-auto rounded-lg border border-[#E2E5EC] bg-white shadow-sm">
           <div className="min-w-[700px]">
             {/* Header 7 Hari */}
-            <div className="grid grid-cols-7 border-b border-[#E2E5EC] bg-[#F4F5F7] text-center text-xs font-semibold text-[#111827] dark:border-[#2A2F45] dark:bg-[#24293D] dark:text-[#F2F4F8]">
+            <div className="grid grid-cols-7 border-b border-[#E2E5EC] bg-[#F4F5F7] text-center text-xs font-semibold text-[#111827]">
               {["Isnin", "Selasa", "Rabu", "Khamis", "Jumaat", "Sabtu", "Ahad"].map((dayName, idx) => (
-                <div key={idx} className="p-2.5 border-r border-[#E2E5EC] last:border-r-0 dark:border-[#2A2F45]">
+                <div key={idx} className="p-2.5 border-r border-[#E2E5EC] last:border-r-0">
                   {dayName}
                 </div>
               ))}
             </div>
 
             {/* Grid Hari dalam Bulan */}
-            <div className="grid grid-cols-7 divide-x divide-y divide-[#E2E5EC] dark:divide-[#2A2F45]">
+            <div className="grid grid-cols-7 divide-x divide-y divide-[#E2E5EC]">
               {monthDays.map((day, dIdx) => {
                 const dayEvents = getEventsForDay(day);
                 const isCurrentMonth = isSameMonth(day, currentDate);
@@ -236,16 +242,16 @@ export function CalendarView({
                       setCurrentDate(day);
                       setView("day");
                     }}
-                    className={`min-h-[105px] p-2 cursor-pointer transition-colors hover:bg-[#F4F5F7]/80 dark:hover:bg-[#24293D]/50 ${
-                      !isCurrentMonth ? "opacity-35 bg-gray-50/50 dark:bg-black/20" : ""
-                    } ${today ? "bg-blue-50/40 dark:bg-blue-950/25" : ""}`}
+                    className={`min-h-[105px] p-2 cursor-pointer transition-colors hover:bg-[#F4F5F7]/80 ${
+                      !isCurrentMonth ? "opacity-35 bg-gray-50/50" : ""
+                    } ${today ? "bg-blue-50/40" : ""}`}
                   >
                     <div className="flex items-center justify-between mb-1.5">
                       <span
                         className={`text-xs font-semibold inline-flex h-6 w-6 items-center justify-center rounded-full ${
                           today
-                            ? "bg-[#1B3A8C] text-white dark:bg-[#3B5BDB]"
-                            : "text-[#111827] dark:text-[#F2F4F8]"
+                            ? "bg-[#1B3A8C] text-white"
+                            : "text-[#111827]"
                         }`}
                       >
                         {format(day, "d")}
@@ -253,7 +259,7 @@ export function CalendarView({
                       {dayEvents.length > 0 && (
                         <Badge
                           variant="secondary"
-                          className="text-[9px] px-1 py-0 h-4 font-normal text-[#5B6472] dark:text-[#9AA3B2]"
+                          className="text-[9px] px-1 py-0 h-4 font-normal text-[#5B6472]"
                         >
                           {dayEvents.length} tempahan
                         </Badge>
@@ -267,8 +273,8 @@ export function CalendarView({
                           key={evIdx}
                           className={`truncate rounded px-1 py-0.5 text-[10px] ${
                             ev.isOwner
-                              ? "bg-blue-100 text-[#1B3A8C] font-semibold dark:bg-blue-900/60 dark:text-blue-200"
-                              : "bg-gray-100 text-[#5B6472] dark:bg-gray-800 dark:text-gray-300"
+                              ? "bg-blue-100 text-[#1B3A8C] font-semibold border border-[#1B3A8C]/30"
+                              : "bg-gray-100 text-[#5B6472] border border-gray-200"
                           }`}
                         >
                           <span className="font-mono text-[9px]">{format(new Date(ev.startAt), "HH:mm")}</span>{" "}
@@ -276,13 +282,13 @@ export function CalendarView({
                             {ev.isOwner
                               ? `★ ${ev.title}`
                               : userRole === "admin" || userRole === "it_admin"
-                              ? ev.resourceName
+                              ? ev.title
                               : t("common.busy")}
                           </span>
                         </div>
                       ))}
                       {dayEvents.length > 2 && (
-                        <div className="text-[9px] text-[#5B6472] dark:text-[#9AA3B2] pl-1 font-medium">
+                        <div className="text-[9px] text-[#5B6472] pl-1 font-medium">
                           +{dayEvents.length - 2} lagi...
                         </div>
                       )}
@@ -294,39 +300,39 @@ export function CalendarView({
           </div>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-[#E2E5EC] bg-white shadow-sm dark:border-[#2A2F45] dark:bg-[#1A1E2E]">
+        <div className="overflow-x-auto rounded-lg border border-[#E2E5EC] bg-white shadow-sm">
           <table className={`w-full border-collapse text-xs ${view === "week" ? "min-w-[680px]" : "min-w-full"}`}>
             <thead>
-              <tr className="border-b border-[#E2E5EC] bg-[#F4F5F7] dark:border-[#2A2F45] dark:bg-[#24293D]">
-                <th className="w-16 border-r border-[#E2E5EC] p-2.5 text-center font-semibold text-[#5B6472] dark:border-[#2A2F45] dark:text-[#9AA3B2]">
+              <tr className="border-b border-[#E2E5EC] bg-[#F4F5F7]">
+                <th className="w-16 border-r border-[#E2E5EC] p-2.5 text-center font-semibold text-[#5B6472]">
                   {t("calendar.timeSlot")}
                 </th>
                 {view === "week"
                   ? weekDays.map((day, idx) => (
                       <th
                         key={idx}
-                        className="border-r border-[#E2E5EC] p-2.5 text-center font-semibold text-[#111827] dark:border-[#2A2F45] dark:text-[#F2F4F8]"
+                        className="border-r border-[#E2E5EC] p-2.5 text-center font-semibold text-[#111827]"
                       >
                         <div>{format(day, "EEEE", { locale: dateLocale })}</div>
-                        <div className="text-[11px] font-normal text-[#5B6472] dark:text-[#9AA3B2]">
+                        <div className="text-[11px] font-normal text-[#5B6472]">
                           {format(day, "d MMM")}
                         </div>
                       </th>
                     ))
                   : (
-                      <th className="p-2.5 text-center font-semibold text-[#111827] dark:text-[#F2F4F8]">
+                      <th className="p-2.5 text-center font-semibold text-[#111827]">
                         <div>{format(currentDate, "EEEE, d MMMM yyyy", { locale: dateLocale })}</div>
                       </th>
                     )}
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E2E5EC] dark:divide-[#2A2F45]">
+            <tbody className="divide-y divide-[#E2E5EC]">
               {hours.map((hour) => {
                 const timeLabel = `${hour.toString().padStart(2, "0")}:00`;
                 return (
                   <tr key={hour} className="h-14">
                     {/* Kolum Label Masa */}
-                    <td className="border-r border-[#E2E5EC] p-2 text-center font-mono text-[11px] font-medium text-[#5B6472] dark:border-[#2A2F45] dark:text-[#9AA3B2]">
+                    <td className="border-r border-[#E2E5EC] p-2 text-center font-mono text-[11px] font-medium text-[#5B6472]">
                       {timeLabel}
                     </td>
 
@@ -334,26 +340,29 @@ export function CalendarView({
                     {(view === "week" ? weekDays : [currentDate]).map((day, dIdx) => {
                       const event = getEventForSlot(day, hour);
 
+                      // 1. Slot Terisi / Sibuk
                       if (event) {
                         return (
                           <td
                             key={dIdx}
                             onClick={() => onBusyClick && onBusyClick(event)}
-                            className={`cursor-pointer border-r border-[#E2E5EC] p-1.5 transition-colors dark:border-[#2A2F45] ${
+                            className={`border-r border-[#E2E5EC] p-1.5 transition-colors ${
+                              onBusyClick ? "cursor-pointer" : ""
+                            } ${
                               event.isOwner
-                                ? "bg-blue-50/80 hover:bg-blue-100/90 dark:bg-blue-950/40"
-                                : "bg-[#F3F4F6] hover:bg-gray-200/80 dark:bg-[#24293D] dark:hover:bg-[#2A2F45]"
+                                ? "bg-blue-50/90 hover:bg-blue-100/90"
+                                : "bg-[#F4F5F7] hover:bg-gray-200/70"
                             }`}
                           >
                             <div
-                              className={`h-full rounded border p-1 text-[11px] ${
+                              className={`h-full rounded border p-1 text-[11px] shadow-xs ${
                                 event.isOwner
-                                  ? "border-[#1B3A8C] text-[#1B3A8C] dark:border-[#3B5BDB] dark:text-[#3B5BDB]"
-                                  : "border-gray-300 text-[#5B6472] dark:border-gray-700 dark:text-[#9AA3B2]"
+                                  ? "border-[#1B3A8C] bg-white text-[#1B3A8C]"
+                                  : "border-[#E2E5EC] bg-white text-[#5B6472]"
                               }`}
                             >
-                              <div className="flex items-center justify-between">
-                                <span className="font-bold truncate">
+                              <div className="flex items-center justify-between gap-1">
+                                <span className={`font-bold truncate ${event.isOwner ? "text-[#1B3A8C]" : "text-[#111827]"}`}>
                                   {event.isOwner
                                     ? `★ ${event.title}`
                                     : userRole === "admin" || userRole === "it_admin"
@@ -361,13 +370,13 @@ export function CalendarView({
                                     : t("common.busy")}
                                 </span>
                                 <Badge
-                                  variant={event.status === "approved" ? "approved" : "pending"}
-                                  className="text-[9px] py-0 px-1"
+                                  variant={event.isOwner ? "rac" : event.status === "approved" ? "approved" : "pending"}
+                                  className="text-[9px] py-0 px-1 shrink-0"
                                 >
-                                  {t(`statuses.${event.status}`)}
+                                  {event.isOwner ? "Tempahan Anda" : t(`statuses.${event.status}`)}
                                 </Badge>
                               </div>
-                              <div className="mt-0.5 truncate text-[10px] text-[#5B6472] dark:text-[#9AA3B2]">
+                              <div className="mt-0.5 truncate text-[10px] text-[#5B6472]">
                                 {event.resourceName}
                                 {event.bookerName ? ` • ${event.bookerName}` : ""}
                               </div>
@@ -376,19 +385,38 @@ export function CalendarView({
                         );
                       }
 
+                      // 2. Slot Kosong: Hanya 'staff' boleh klik untuk tempah, Pentadbir view-only
                       return (
                         <td
                           key={dIdx}
-                          onClick={() =>
-                            onSlotClick(day, hour, 0, selectedResource !== "all" ? selectedResource : undefined)
-                          }
-                          className="group cursor-pointer border-r border-[#E2E5EC] p-1 hover:bg-[#F4F5F7]/80 dark:border-[#2A2F45] dark:hover:bg-[#24293D]/50"
+                          onClick={() => {
+                            if (userRole === "staff") {
+                              onSlotClick(day, hour, 0, selectedResource !== "all" ? selectedResource : undefined);
+                            }
+                          }}
+                          className={`border-r border-[#E2E5EC] p-1 transition-colors ${
+                            userRole === "staff"
+                              ? "group cursor-pointer hover:bg-blue-50/50"
+                              : "cursor-default bg-white"
+                          }`}
                         >
-                          <div className="flex h-full items-center justify-center rounded border border-dashed border-transparent group-hover:border-[#1B3A8C]/40 group-hover:bg-white dark:group-hover:bg-[#1A1E2E]">
-                            <span className="hidden text-[10px] text-[#1B3A8C] font-medium group-hover:flex items-center gap-1 dark:text-[#3B5BDB]">
-                              <Plus className="h-3 w-3" />
-                              {t("common.free")}
-                            </span>
+                          <div
+                            className={`flex h-full items-center justify-center rounded border border-dashed transition-all ${
+                              userRole === "staff"
+                                ? "border-transparent group-hover:border-[#1B3A8C]/50 group-hover:bg-white"
+                                : "border-gray-100"
+                            }`}
+                          >
+                            {userRole === "staff" ? (
+                              <span className="hidden text-[10px] text-[#1B3A8C] font-semibold group-hover:flex items-center gap-1">
+                                <Plus className="h-3 w-3" />
+                                {t("common.free")} (Tempah)
+                              </span>
+                            ) : (
+                              <span className="text-[10px] text-gray-300 font-normal select-none">
+                                {t("common.free")}
+                              </span>
+                            )}
                           </div>
                         </td>
                       );
