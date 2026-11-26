@@ -70,7 +70,7 @@ export function ResourceCard({ resource, onSelectForBooking }: ResourceCardProps
           <div className="flex items-center gap-1.5 font-medium text-[#111827]">
             <Laptop className="h-4 w-4 text-[#1B3A8C]" />
             <span>
-              {t("resource.totalUnits")}: <span className="font-bold">{resource.total_quantity} unit</span>
+              {t("resource.totalUnits")}: <span className="font-bold">{resource.total_quantity} {t("common.units")}</span>
             </span>
           </div>
         )}

@@ -20,7 +20,7 @@ export default function WaitingListPage() {
 
   const [waitingItems, setWaitingItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [actionLoading, setActionLoading] = useState(false);
+  const [actionItemId, setActionItemId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
   const fetchWaiting = async () => {
@@ -47,29 +47,29 @@ export default function WaitingListPage() {
   }, []);
 
   const handleClaim = async (id: string) => {
-    setActionLoading(true);
+    setActionItemId(id);
     setFeedback(null);
     const res = await claimWaitingList(id);
     if (res.success) {
       setFeedback({ type: "success", message: t("waitingList.claimedSuccess") });
       await fetchWaiting();
     } else {
-      setFeedback({ type: "error", message: res.error || "Gagal menebus slot" });
+      setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
-    setActionLoading(false);
+    setActionItemId(null);
   };
 
   const handleLeave = async (id: string) => {
-    setActionLoading(true);
+    setActionItemId(id);
     setFeedback(null);
     const res = await leaveWaitingList(id);
     if (res.success) {
-      setFeedback({ type: "success", message: "Anda telah keluar dari senarai menunggu." });
+      setFeedback({ type: "success", message: locale === "ms" ? "Anda telah keluar dari senarai menunggu." : "You have left the waiting list." });
       await fetchWaiting();
     } else {
-      setFeedback({ type: "error", message: res.error || "Ralat keluar dari barisan" });
+      setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
-    setActionLoading(false);
+    setActionItemId(null);
   };
 
   return (
@@ -104,9 +104,9 @@ export default function WaitingListPage() {
 
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-base">Barisan Giliran Saya (FIFO)</CardTitle>
+          <CardTitle className="text-base">{t("common.myQueue")}</CardTitle>
           <CardDescription className="text-xs">
-            Bila ada pembatalan, orang pertama dalam barisan akan diberi notifikasi dan tempoh 2 jam untuk menuntut slot.
+            {t("common.myQueueDesc")}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -117,7 +117,7 @@ export default function WaitingListPage() {
             </div>
           ) : waitingItems.length === 0 ? (
             <div className="p-8 text-center text-xs text-[#5B6472]">
-              Tiada permohonan senarai menunggu aktif pada masa ini.
+              {t("common.noWaitingItems")}
             </div>
           ) : (
             <div className="space-y-3">
@@ -125,6 +125,7 @@ export default function WaitingListPage() {
                 const isNotified = item.status === "notified";
                 const start = new Date(item.desired_start);
                 const end = new Date(item.desired_end);
+                const isProcessing = actionItemId === item.id;
 
                 return (
                   <div
@@ -146,12 +147,12 @@ export default function WaitingListPage() {
                       </div>
 
                       <p className="text-[11px] text-[#5B6472]">
-                        Slot Dihasratkan: {format(start, "d MMM yyyy, HH:mm", { locale: dateLocale })} - {format(end, "HH:mm")}
+                        {locale === "ms" ? "Slot Dihasratkan" : "Desired Slot"}: {format(start, "d MMM yyyy, HH:mm", { locale: dateLocale })} - {format(end, "HH:mm")}
                       </p>
 
                       {isNotified && item.expires_at && (
                         <p className="text-xs font-semibold text-amber-900">
-                          Tamat Tuntutan 2 Jam: {format(new Date(item.expires_at), "HH:mm")} (Sila tuntut sebelum tamat!)
+                          {locale === "ms" ? "Tamat Tuntutan 2 Jam" : "2-Hour Claim Window Closes"}: {format(new Date(item.expires_at), "HH:mm")}
                         </p>
                       )}
                     </div>
@@ -161,9 +162,12 @@ export default function WaitingListPage() {
                         <Button
                           size="sm"
                           onClick={() => handleClaim(item.id)}
-                          disabled={actionLoading}
+                          disabled={isProcessing}
                           className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs h-8"
                         >
+                          {isProcessing ? (
+                            <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                          ) : null}
                           {t("waitingList.claimBtn")}
                         </Button>
                       )}
@@ -172,9 +176,12 @@ export default function WaitingListPage() {
                         size="sm"
                         variant="outline"
                         onClick={() => handleLeave(item.id)}
-                        disabled={actionLoading}
+                        disabled={isProcessing}
                         className="text-xs h-8 text-red-600 hover:text-red-700 hover:bg-red-50"
                       >
+                        {isProcessing ? (
+                          <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                        ) : null}
                         {t("waitingList.leaveBtn")}
                       </Button>
                     </div>

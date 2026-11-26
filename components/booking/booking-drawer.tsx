@@ -172,16 +172,16 @@ export function BookingDrawer({
             <div className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50 p-5 text-center">
               <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600" />
               <h3 className="text-sm font-bold text-emerald-900">
-                Tempahan Berjaya Dihantar!
+                {t("common.success")}!
               </h3>
               <p className="text-xs text-[#5B6472]">
-                Nombor Rujukan Tempahan Anda:
+                {t("booking.refNo")}:
               </p>
               <div className="inline-block rounded-md bg-[#1B3A8C] px-3 py-1.5 font-mono text-sm font-bold text-white">
                 {successCode}
               </div>
               <p className="text-[11px] text-[#5B6472] mt-2">
-                Permohonan telah dihantar kepada Pentadbir RAC untuk disemak dan diluluskan.
+                {t("booking.cancelRequestedSuccess")}
               </p>
               <Button onClick={onClose} className="w-full mt-4 bg-[#1B3A8C] hover:bg-[#142A66] text-white">
                 {t("common.close")}
@@ -261,7 +261,7 @@ export function BookingDrawer({
                   <option value="">{t("booking.noRoom")}</option>
                   {rooms.map((rm) => (
                     <option key={rm.id} value={rm.id}>
-                      {rm.name} (Kapasiti: {rm.capacity} pax) - {rm.location}
+                      {rm.name} ({t("common.capacity")}: {rm.capacity} {t("common.people")}) - {rm.location}
                     </option>
                   ))}
                 </select>
@@ -291,7 +291,7 @@ export function BookingDrawer({
                           <span className="font-medium">{eq.name}</span>
                         </div>
                         <Badge variant="outline" className="text-[10px]">
-                          {eq.total_quantity} unit total
+                          {eq.total_quantity} {t("common.units")}
                         </Badge>
                       </label>
                     );

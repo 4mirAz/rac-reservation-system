@@ -49,7 +49,7 @@ export default function NotificationsPage() {
             {t("nav.notifications")}
           </h1>
           <p className="text-xs text-[#5B6472]">
-            Makluman status permohonan, kelulusan, dan pelepasan slot sumber RAC.
+            {locale === "ms" ? "Makluman status permohonan, kelulusan, dan pelepasan slot sumber RAC." : "Alerts for application status, approvals, and RAC slot availability."}
           </p>
         </div>
 
@@ -61,16 +61,16 @@ export default function NotificationsPage() {
             className="text-xs h-8"
           >
             <CheckCheck className="mr-1.5 h-3.5 w-3.5" />
-            Tandakan Semua Dibaca
+            {locale === "ms" ? "Tandakan Semua Dibaca" : "Mark All as Read"}
           </Button>
         )}
       </div>
 
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-base">Peti Pemberitahuan</CardTitle>
+          <CardTitle className="text-base">{locale === "ms" ? "Peti Pemberitahuan" : "Notification Inbox"}</CardTitle>
           <CardDescription className="text-xs">
-            Jumlah notifikasi: {notifs.length}
+            {locale === "ms" ? "Jumlah notifikasi" : "Total notifications"}: {notifs.length}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -81,7 +81,7 @@ export default function NotificationsPage() {
             </div>
           ) : notifs.length === 0 ? (
             <div className="p-8 text-center text-xs text-[#5B6472]">
-              Tiada notifikasi baru.
+              {locale === "ms" ? "Tiada notifikasi baharu." : "No new notifications."}
             </div>
           ) : (
             <div className="space-y-2.5">
@@ -122,7 +122,7 @@ export default function NotificationsPage() {
                             onClick={() => handleMarkOne(n.id)}
                             className="h-7 text-xs text-[#1B3A8C]"
                           >
-                            Lihat Tempahan
+                            {t("common.view")}
                             <ArrowRight className="ml-1 h-3 w-3" />
                           </Button>
                         </Link>
@@ -134,7 +134,7 @@ export default function NotificationsPage() {
                           onClick={() => handleMarkOne(n.id)}
                           className="h-7 text-[11px]"
                         >
-                          Tanda Dibaca
+                          {locale === "ms" ? "Tanda Dibaca" : "Mark as Read"}
                         </Button>
                       )}
                     </div>

@@ -3004,6 +3004,7 @@ export default function AdminApprovalsPage() {
   } | null>(null);
   const [rejectNote, setRejectNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [approvingKey, setApprovingKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
   const fetchApprovals = async () => {
@@ -3025,8 +3026,14 @@ export default function AdminApprovalsPage() {
   }, []);
 
   const handleApprove = async (bookingId: string, part: "room" | "equipment") => {
-    setSubmitting(true);
+    const key = `${bookingId}-${part}`;
+    setApprovingKey(key);
     setFeedback(null);
+
+    // Optimistic removal for instant UI response (0ms delay)
+    const prevApprovals = [...approvals];
+    setApprovals((prev) => prev.filter((a) => !(a.booking_id === bookingId && a.part === part)));
+
     const res = await approveBookingPart({
       bookingId,
       part,
@@ -3035,11 +3042,13 @@ export default function AdminApprovalsPage() {
 
     if (res.success) {
       setFeedback({ type: "success", message: t("approvals.approvedSuccess") });
-      await fetchApprovals();
+      const freshData = await getPendingApprovals();
+      setApprovals(freshData);
     } else {
-      setFeedback({ type: "error", message: res.error || "Ralat meluluskan permohonan" });
+      setApprovals(prevApprovals);
+      setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
-    setSubmitting(false);
+    setApprovingKey(null);
   };
 
   const handleRejectSubmit = async (e: React.FormEvent) => {
@@ -3051,25 +3060,35 @@ export default function AdminApprovalsPage() {
       return;
     }
 
+    const { bookingId, part } = rejectModal;
+    const key = `${bookingId}-${part}`;
+    setApprovingKey(key);
     setSubmitting(true);
     setFeedback(null);
 
+    // Optimistic removal
+    const prevApprovals = [...approvals];
+    setApprovals((prev) => prev.filter((a) => !(a.booking_id === bookingId && a.part === part)));
+    setRejectModal(null);
+
     const res = await approveBookingPart({
-      bookingId: rejectModal.bookingId,
-      part: rejectModal.part,
+      bookingId,
+      part,
       decision: "rejected",
       note: rejectNote.trim(),
     });
 
     if (res.success) {
       setFeedback({ type: "success", message: t("approvals.rejectedSuccess") });
-      setRejectModal(null);
       setRejectNote("");
-      await fetchApprovals();
+      const freshData = await getPendingApprovals();
+      setApprovals(freshData);
     } else {
-      setFeedback({ type: "error", message: res.error || "Ralat menolak permohonan" });
+      setApprovals(prevApprovals);
+      setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
     setSubmitting(false);
+    setApprovingKey(null);
   };
 
   return (
@@ -3082,8 +3101,8 @@ export default function AdminApprovalsPage() {
         </h1>
         <p className="text-xs text-[#5B6472]">
           {userRole === "admin"
-            ? "Peti Kelulusan Bilik Mesyuarat (Admin RAC)"
-            : "Peti Kelulusan Peralatan IT (IT Admin RAC)"}
+            ? t("common.adminBoxRoom")
+            : t("common.adminBoxEquipment")}
         </p>
       </div>
 
@@ -3111,7 +3130,7 @@ export default function AdminApprovalsPage() {
             {userRole === "admin" ? t("approvals.pendingRooms") : t("approvals.pendingEquipments")}
           </CardTitle>
           <CardDescription className="text-xs">
-            Jumlah menunggu tindakan: {approvals.length}
+            {t("common.totalPendingAction")}: {approvals.length}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -3122,7 +3141,7 @@ export default function AdminApprovalsPage() {
             </div>
           ) : approvals.length === 0 ? (
             <div className="p-8 text-center text-xs text-[#5B6472]">
-              Tiada permohonan tempahan menunggu kelulusan pada masa ini.
+              {t("common.noPendingApprovals")}
             </div>
           ) : (
             <div className="space-y-4">
@@ -3132,6 +3151,8 @@ export default function AdminApprovalsPage() {
 
                 const start = new Date(b.start_at);
                 const end = new Date(b.end_at);
+                const itemKey = `${b.id}-${app.part}`;
+                const isCurrentItemProcessing = approvingKey === itemKey;
 
                 return (
                   <div
@@ -3144,7 +3165,7 @@ export default function AdminApprovalsPage() {
                           {b.reference_code}
                         </span>
                         <Badge variant="pending" className="text-[10px]">
-                          {app.part === "room" ? "Bahagian Bilik" : "Bahagian Peralatan"}
+                          {app.part === "room" ? t("common.roomSection") : t("common.equipmentSection")}
                         </Badge>
                       </div>
 
@@ -3154,7 +3175,7 @@ export default function AdminApprovalsPage() {
 
                       <div className="flex flex-wrap items-center gap-3 text-[#5B6472]">
                         <span className="font-medium text-[#111827]">
-                          Pemohon: {b.profiles?.full_name} ({b.profiles?.department || "RAC"})
+                          {t("common.applicant")}: {b.profiles?.full_name} ({b.profiles?.department || "RAC"})
                         </span>
                         <span>•</span>
                         <div className="flex items-center gap-1">
@@ -3196,10 +3217,14 @@ export default function AdminApprovalsPage() {
                       <Button
                         size="sm"
                         onClick={() => handleApprove(b.id, app.part)}
-                        disabled={submitting}
+                        disabled={submitting || isCurrentItemProcessing}
                         className="h-8 bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-3"
                       >
-                        <Check className="mr-1 h-3.5 w-3.5" />
+                        {isCurrentItemProcessing ? (
+                          <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Check className="mr-1 h-3.5 w-3.5" />
+                        )}
                         {t("approvals.approveBtn")}
                       </Button>
 
@@ -3207,7 +3232,7 @@ export default function AdminApprovalsPage() {
                         size="sm"
                         variant="destructive"
                         onClick={() => setRejectModal({ bookingId: b.id, part: app.part })}
-                        disabled={submitting}
+                        disabled={submitting || isCurrentItemProcessing}
                         className="h-8 text-xs px-3"
                       >
                         <X className="mr-1 h-3.5 w-3.5" />
@@ -3227,7 +3252,7 @@ export default function AdminApprovalsPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-md rounded-lg border border-[#E2E5EC] bg-white p-5 shadow-xl">
             <h3 className="text-sm font-bold text-red-600">
-              {t("approvals.rejectModalTitle")} ({rejectModal.part === "room" ? "Bilik" : "Peralatan"})
+              {t("approvals.rejectModalTitle")} ({rejectModal.part === "room" ? t("common.roomSection") : t("common.equipmentSection")})
             </h3>
             <p className="text-xs text-[#5B6472] mt-1">
               {t("approvals.rejectNotePlaceholder")}
@@ -3302,7 +3327,7 @@ import { Badge } from "@/components/ui/badge";
 import { Settings2, Plus, Edit2, Trash2, CheckCircle2, AlertCircle, Loader2, X } from "lucide-react";
 
 export default function AdminResourcesPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [resources, setResources] = useState<any[]>([]);
   const [userRole, setUserRole] = useState<string>("staff");
   const [loading, setLoading] = useState(true);
@@ -3434,8 +3459,8 @@ export default function AdminResourcesPage() {
           </h1>
           <p className="text-xs text-[#5B6472]">
             {userRole === "admin"
-              ? "Pengurusan 10 Bilik Mesyuarat RAC (Kapasiti, Aras, Kemudahan)"
-              : "Pengurusan Peralatan IT RAC (Kuantiti, Status, Penyelenggaraan)"}
+              ? (locale === "ms" ? "Pengurusan 10 Bilik Mesyuarat RAC (Kapasiti, Aras, Kemudahan)" : "Management of 10 RAC Meeting Rooms (Capacity, Level, Facilities)")
+              : (locale === "ms" ? "Pengurusan Peralatan IT RAC (Kuantiti, Status, Penyelenggaraan)" : "Management of RAC IT Equipment (Quantity, Status, Maintenance)")}
           </p>
         </div>
 
@@ -3466,10 +3491,10 @@ export default function AdminResourcesPage() {
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-base">
-            Senarai Sumber {userRole === "admin" ? "Bilik Mesyuarat" : "Peralatan IT"}
+            {locale === "ms" ? "Senarai Sumber" : "Resource List"} ({userRole === "admin" ? t("resource.meetingRooms") : t("resource.equipments")})
           </CardTitle>
           <CardDescription className="text-xs">
-            Jumlah rekod: {displayedResources.length}
+            {locale === "ms" ? "Jumlah rekod" : "Total records"}: {displayedResources.length}
           </CardDescription>
         </CardHeader>
         <CardContent className="p-0">
@@ -3480,19 +3505,19 @@ export default function AdminResourcesPage() {
             </div>
           ) : displayedResources.length === 0 ? (
             <div className="p-6 text-center text-xs text-[#5B6472]">
-              Tiada sumber didaftarkan.
+              {locale === "ms" ? "Tiada sumber didaftarkan." : "No resources registered."}
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="border-y border-[#E2E5EC] bg-[#F4F5F7] font-semibold text-[#5B6472]">
                   <tr>
-                    <th className="px-4 py-3">Nama Sumber</th>
-                    <th className="px-4 py-3">Jenis</th>
-                    <th className="px-4 py-3">Kapasiti / Unit</th>
-                    <th className="px-4 py-3">Lokasi</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Tindakan</th>
+                    <th className="px-4 py-3">{t("common.details")}</th>
+                    <th className="px-4 py-3">{t("resource.filterByType")}</th>
+                    <th className="px-4 py-3">{t("common.capacity")} / {t("common.quantity")}</th>
+                    <th className="px-4 py-3">{t("common.location")}</th>
+                    <th className="px-4 py-3">{t("common.status")}</th>
+                    <th className="px-4 py-3 text-right">{t("common.actions")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E2E5EC]">
@@ -3505,7 +3530,7 @@ export default function AdminResourcesPage() {
                         {r.type === "meeting_room" ? t("resource.meetingRooms") : t("resource.equipments")}
                       </td>
                       <td className="px-4 py-3 text-[#111827]">
-                        {r.type === "meeting_room" ? `${r.capacity} pax` : `${r.total_quantity} unit`}
+                        {r.type === "meeting_room" ? `${r.capacity} ${t("common.people")}` : `${r.total_quantity} ${t("common.units")}`}
                       </td>
                       <td className="px-4 py-3 text-[#5B6472]">
                         {r.location || "-"}
@@ -3713,7 +3738,7 @@ import {
 import { Shield, Check, MoreVertical, Ban, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 
 export default function AdminUsersPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [users, setUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
@@ -3814,9 +3839,9 @@ export default function AdminUsersPage() {
 
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-base">Senarai Staf & Pengguna RAC</CardTitle>
+          <CardTitle className="text-base">{t("common.staffAndUsersList")}</CardTitle>
           <CardDescription className="text-xs">
-            Jumlah pengguna berdaftar: {users.length}
+            {locale === "ms" ? "Jumlah pengguna berdaftar" : "Total registered users"}: {users.length}
           </CardDescription>
         </CardHeader>
         <CardContent className="p-0">
@@ -3829,7 +3854,7 @@ export default function AdminUsersPage() {
             </div>
           ) : users.length === 0 ? (
             <div className="p-6 text-center text-sm text-[#5B6472]">
-              Tiada pengguna dijumpai.
+              {locale === "ms" ? "Tiada pengguna dijumpai." : "No users found."}
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -3891,14 +3916,18 @@ export default function AdminUsersPage() {
                                 onClick={() => handleActivate(u.id)}
                                 className="h-7 bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-2"
                               >
-                                <Check className="mr-1 h-3.5 w-3.5" />
+                                {isProcessing ? (
+                                  <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <Check className="mr-1 h-3.5 w-3.5" />
+                                )}
                                 {t("adminUsers.activate")}
                               </Button>
                             )}
 
                             {u.id === currentUserId ? (
                               <Badge variant="rac" className="text-[10px] font-semibold px-2 py-0.5">
-                                Akaun Anda
+                                {locale === "ms" ? "Akaun Anda" : "Your Account"}
                               </Badge>
                             ) : (
                               /* Dropdown Aksi Lanjut */
@@ -4057,7 +4086,7 @@ export default function BookingDetailPage() {
   if (!booking) {
     return (
       <div className="p-8 text-center text-xs text-[#5B6472]">
-        <p>Tempahan tidak dijumpai atau anda tiada kebenaran untuk melihatnya.</p>
+        <p>{locale === "ms" ? "Tempahan tidak dijumpai atau anda tiada kebenaran untuk melihatnya." : "Reservation not found or access denied."}</p>
         <Link href="/bookings">
           <Button size="sm" variant="outline" className="mt-3 text-xs">
             <ArrowLeft className="mr-1.5 h-3.5 w-3.5" />
@@ -4185,9 +4214,9 @@ export default function BookingDetailPage() {
       {/* Makluman Permohonan Batal jika wujud */}
       {booking.cancel_requested_at && (
         <div className="rounded-md border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-900">
-          <p className="font-bold">Permohonan Pembatalan Sedang Diproses Pentadbir</p>
+          <p className="font-bold">{t("common.cancelProcessingNotice")}</p>
           <p className="mt-1">
-            Sebab pembatalan: <span className="italic">"{booking.cancel_request_reason}"</span>
+            {t("common.cancelReasonLabel")}: <span className="italic">"{booking.cancel_request_reason}"</span>
           </p>
         </div>
       )}
@@ -4197,7 +4226,7 @@ export default function BookingDetailPage() {
         <div className="space-y-6 md:col-span-2">
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-semibold">Maklumat Masa & Agenda</CardTitle>
+              <CardTitle className="text-sm font-semibold">{t("common.timeAndAgenda")}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3 text-xs">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -4213,7 +4242,7 @@ export default function BookingDetailPage() {
                   <Clock className="h-4 w-4 text-[#1B3A8C]" />
                   <div>
                     <p className="text-[11px] text-[#5B6472]">{t("common.time")}</p>
-                    <p className="font-semibold">{format(start, "HH:mm")} - {format(end, "HH:mm")} (Waktu Malaysia)</p>
+                    <p className="font-semibold">{format(start, "HH:mm")} - {format(end, "HH:mm")} {t("common.malaysiaTime")}</p>
                   </div>
                 </div>
               </div>
@@ -4230,7 +4259,7 @@ export default function BookingDetailPage() {
           {/* Senarai Sumber Ditempah */}
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-semibold">Sumber Yang Ditempah</CardTitle>
+              <CardTitle className="text-sm font-semibold">{t("common.bookedResources")}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3 text-xs">
               {/* Bilik Mesyuarat */}
@@ -4243,22 +4272,22 @@ export default function BookingDetailPage() {
                     <div>
                       <p className="font-bold text-[#111827]">{roomItem.resources?.name}</p>
                       <p className="text-[11px] text-[#5B6472]">
-                        Kapasiti: {roomItem.resources?.capacity} orang • {roomItem.resources?.location}
+                        {t("common.capacity")}: {roomItem.resources?.capacity} {t("common.people")} • {roomItem.resources?.location}
                       </p>
                     </div>
                   </div>
                   <Badge variant="outline" className="text-[10px]">
-                    1 Bilik
+                    1 {t("resource.meetingRooms")}
                   </Badge>
                 </div>
               ) : (
-                <p className="text-[11px] text-[#5B6472] italic">Tiada bilik ditempah (Peralatan sahaja).</p>
+                <p className="text-[11px] text-[#5B6472] italic">{t("booking.noRoom")}</p>
               )}
 
               {/* Peralatan IT */}
               {equipmentItems.length > 0 && (
                 <div className="space-y-2 pt-2 border-t border-[#E2E5EC]">
-                  <p className="font-semibold text-[#111827]">Peralatan IT:</p>
+                  <p className="font-semibold text-[#111827]">{t("resource.equipments")}:</p>
                   {equipmentItems.map((item: any) => {
                     const isReturned = !!item.returned_at;
                     return (
@@ -4271,7 +4300,7 @@ export default function BookingDetailPage() {
                           <div>
                             <p className="font-medium text-[#111827]">{item.resources?.name}</p>
                             <p className="text-[10px] text-[#5B6472]">
-                              Kuantiti: {item.quantity} unit
+                              {t("common.quantity")}: {item.quantity} {t("common.units")}
                             </p>
                           </div>
                         </div>
@@ -4279,11 +4308,11 @@ export default function BookingDetailPage() {
                         <div className="flex items-center gap-2">
                           {isReturned ? (
                             <Badge variant="approved" className="text-[10px]">
-                              {format(new Date(item.returned_at), "d/M HH:mm")} Disahkan Pulang
+                              {format(new Date(item.returned_at), "d/M HH:mm")} {locale === "ms" ? "Disahkan Pulang" : "Return Confirmed"}
                             </Badge>
                           ) : (
                             <Badge variant="pending" className="text-[10px]">
-                              Belum Pulang
+                              {locale === "ms" ? "Belum Pulang" : "Not Returned"}
                             </Badge>
                           )}
 
@@ -4296,6 +4325,9 @@ export default function BookingDetailPage() {
                               disabled={actionLoading}
                               className="h-6 text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white px-2"
                             >
+                              {actionLoading ? (
+                                <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                              ) : null}
                               {t("booking.confirmReturn")}
                             </Button>
                           )}
@@ -4315,7 +4347,7 @@ export default function BookingDetailPage() {
             <CardHeader className="pb-3">
               <CardTitle className="text-sm font-semibold flex items-center gap-2">
                 <ShieldCheck className="h-4 w-4 text-[#1B3A8C]" />
-                Status Kelulusan Selari
+                {locale === "ms" ? "Status Kelulusan Selari" : "Parallel Approval Status"}
               </CardTitle>
               <CardDescription className="text-[11px]">
                 {t("booking.dualApprovalNotice")}
@@ -4332,7 +4364,7 @@ export default function BookingDetailPage() {
                     {getDecisionBadge(roomApproval.decision)}
                   </div>
                   <p className="text-[11px] text-[#5B6472]">
-                    Pelulus: Admin RAC
+                    {t("booking.approver")}: {t("roles.admin")}
                   </p>
                   {roomApproval.note && (
                     <div className="text-[11px] bg-red-50 text-red-900 p-2 rounded border border-red-200">
@@ -4352,7 +4384,7 @@ export default function BookingDetailPage() {
                     {getDecisionBadge(equipmentApproval.decision)}
                   </div>
                   <p className="text-[11px] text-[#5B6472]">
-                    Pelulus: IT Admin RAC
+                    {t("booking.approver")}: {t("roles.it_admin")}
                   </p>
                   {equipmentApproval.note && (
                     <div className="text-[11px] bg-red-50 text-red-900 p-2 rounded border border-red-200">
@@ -4364,9 +4396,9 @@ export default function BookingDetailPage() {
 
               {/* Info Pemohon */}
               <div className="pt-2 border-t border-[#E2E5EC] text-[11px] text-[#5B6472]">
-                <p><span className="font-semibold">Pemohon:</span> {booking.profiles?.full_name}</p>
-                <p><span className="font-semibold">Emel:</span> {booking.profiles?.email}</p>
-                <p><span className="font-semibold">Jabatan:</span> {booking.profiles?.department || "-"}</p>
+                <p><span className="font-semibold">{t("common.applicant")}:</span> {booking.profiles?.full_name}</p>
+                <p><span className="font-semibold">{t("adminUsers.email")}:</span> {booking.profiles?.email}</p>
+                <p><span className="font-semibold">{t("adminUsers.dept")}:</span> {booking.profiles?.department || "-"}</p>
               </div>
             </CardContent>
           </Card>
@@ -4526,7 +4558,7 @@ export default function BookingsPage() {
             {t("nav.myBookings")}
           </h1>
           <p className="text-xs text-[#5B6472]">
-            Senarai dan status tempahan bilik mesyuarat dan peralatan IT anda.
+            {t("booking.newSubtitle")}
           </p>
         </div>
 
@@ -4559,7 +4591,7 @@ export default function BookingsPage() {
         <form onSubmit={handleSearchSubmit} className="relative flex-1">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472]" />
           <Input
-            placeholder="Cari tajuk atau no rujukan RAC-..."
+            placeholder={t("common.searchBookingPlaceholder")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-9 h-9 text-xs"
@@ -4572,7 +4604,7 @@ export default function BookingsPage() {
             onChange={(e) => setStatusFilter(e.target.value)}
             className="h-9 rounded-md border border-[#E2E5EC] bg-white px-2.5 text-xs text-[#111827] focus:outline-none focus:ring-1 focus:ring-[#1B3A8C]"
           >
-            <option value="all">Semua Status</option>
+            <option value="all">{t("common.allStatus")}</option>
             <option value="pending">{t("statuses.pending")}</option>
             <option value="partially_approved">{t("statuses.partially_approved")}</option>
             <option value="approved">{t("statuses.approved")}</option>
@@ -4594,14 +4626,14 @@ export default function BookingsPage() {
           <CardContent className="flex h-56 flex-col items-center justify-center text-center p-8">
             <BookmarkCheck className="h-10 w-10 text-[#5B6472] mb-2" />
             <p className="font-semibold text-sm text-[#111827]">
-              Tiada Rekod Tempahan
+              {t("common.noBookingsRecord")}
             </p>
             <p className="text-xs text-[#5B6472] mt-1 max-w-sm">
-              Anda belum mempunyai sebarang permohonan tempahan aktif. Buka Kalendar untuk membuat tempahan bilik mesyuarat atau peralatan.
+              {t("common.noBookingsDesc")}
             </p>
             <Link href="/calendar" className="mt-4">
               <Button size="sm" className="bg-[#1B3A8C] hover:bg-[#142A66] text-white text-xs">
-                Buat Tempahan Sekarang
+                {t("common.bookNow")}
               </Button>
             </Link>
           </CardContent>
@@ -4936,7 +4968,7 @@ export default function NotificationsPage() {
             {t("nav.notifications")}
           </h1>
           <p className="text-xs text-[#5B6472]">
-            Makluman status permohonan, kelulusan, dan pelepasan slot sumber RAC.
+            {locale === "ms" ? "Makluman status permohonan, kelulusan, dan pelepasan slot sumber RAC." : "Alerts for application status, approvals, and RAC slot availability."}
           </p>
         </div>
 
@@ -4948,16 +4980,16 @@ export default function NotificationsPage() {
             className="text-xs h-8"
           >
             <CheckCheck className="mr-1.5 h-3.5 w-3.5" />
-            Tandakan Semua Dibaca
+            {locale === "ms" ? "Tandakan Semua Dibaca" : "Mark All as Read"}
           </Button>
         )}
       </div>
 
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-base">Peti Pemberitahuan</CardTitle>
+          <CardTitle className="text-base">{locale === "ms" ? "Peti Pemberitahuan" : "Notification Inbox"}</CardTitle>
           <CardDescription className="text-xs">
-            Jumlah notifikasi: {notifs.length}
+            {locale === "ms" ? "Jumlah notifikasi" : "Total notifications"}: {notifs.length}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -4968,7 +5000,7 @@ export default function NotificationsPage() {
             </div>
           ) : notifs.length === 0 ? (
             <div className="p-8 text-center text-xs text-[#5B6472]">
-              Tiada notifikasi baru.
+              {locale === "ms" ? "Tiada notifikasi baharu." : "No new notifications."}
             </div>
           ) : (
             <div className="space-y-2.5">
@@ -5009,7 +5041,7 @@ export default function NotificationsPage() {
                             onClick={() => handleMarkOne(n.id)}
                             className="h-7 text-xs text-[#1B3A8C]"
                           >
-                            Lihat Tempahan
+                            {t("common.view")}
                             <ArrowRight className="ml-1 h-3 w-3" />
                           </Button>
                         </Link>
@@ -5021,7 +5053,7 @@ export default function NotificationsPage() {
                           onClick={() => handleMarkOne(n.id)}
                           className="h-7 text-[11px]"
                         >
-                          Tanda Dibaca
+                          {locale === "ms" ? "Tanda Dibaca" : "Mark as Read"}
                         </Button>
                       )}
                     </div>
@@ -5610,7 +5642,7 @@ export default function ReportsPage() {
           <p className="mt-2 text-2xl font-bold text-[#111827]">
             {data?.totalBookings || 0}
           </p>
-          <p className="text-[11px] text-[#5B6472] mt-0.5">Keseluruhan tempahan</p>
+          <p className="text-[11px] text-[#5B6472] mt-0.5">{t("common.overallBookings")}</p>
         </Card>
 
         {/* Kadar Double-Booking (Patut 0% selepas sistem dibina) */}
@@ -5634,9 +5666,9 @@ export default function ReportsPage() {
             <Clock className="h-4 w-4 text-[#F5A800]" />
           </div>
           <p className="mt-2 text-2xl font-bold text-[#111827]">
-            {data?.avgApprovalHours || 0} <span className="text-sm font-normal text-[#5B6472]">jam</span>
+            {data?.avgApprovalHours || 0} <span className="text-sm font-normal text-[#5B6472]">{t("common.hours")}</span>
           </p>
-          <p className="text-[11px] text-[#5B6472] mt-0.5">Dari permohonan ke keputusan</p>
+          <p className="text-[11px] text-[#5B6472] mt-0.5">{t("common.fromRequestToDecision")}</p>
         </Card>
 
         {/* Kadar Pembatalan */}
@@ -5648,7 +5680,7 @@ export default function ReportsPage() {
           <p className="mt-2 text-2xl font-bold text-[#111827]">
             {data?.cancelRate || 0}%
           </p>
-          <p className="text-[11px] text-[#5B6472] mt-0.5">Batal & permohonan batal</p>
+          <p className="text-[11px] text-[#5B6472] mt-0.5">{t("common.cancelAndRequestCancel")}</p>
         </Card>
       </div>
 
@@ -5658,12 +5690,12 @@ export default function ReportsPage() {
           <CardHeader className="pb-3">
             <CardTitle className="text-base">{t("reports.mostUsedTitle")}</CardTitle>
             <CardDescription className="text-xs">
-              Membantu pihak pengurusan RAC membuat keputusan penambahan aset.
+              {t("reports.mostUsedDesc")}
             </CardDescription>
           </CardHeader>
           <CardContent>
             {(!data?.mostUsedResources || data.mostUsedResources.length === 0) ? (
-              <p className="p-6 text-center text-xs text-[#5B6472]">Tiada data penggunaan mencukupi.</p>
+              <p className="p-6 text-center text-xs text-[#5B6472]">{t("reports.noUsageData")}</p>
             ) : (
               <div className="space-y-3 text-xs">
                 {data.mostUsedResources.map((res, idx) => (
@@ -5674,7 +5706,7 @@ export default function ReportsPage() {
                       </span>
                       <span className="font-semibold text-[#111827]">{res.resourceName}</span>
                     </div>
-                    <Badge variant="outline">{res.count} kali tempahan</Badge>
+                    <Badge variant="outline">{res.count} {t("common.bookings")}</Badge>
                   </div>
                 ))}
               </div>
@@ -5687,18 +5719,18 @@ export default function ReportsPage() {
           <CardHeader className="pb-3">
             <CardTitle className="text-base">{t("reports.monthlyTrend")}</CardTitle>
             <CardDescription className="text-xs">
-              Taburan tempahan bulanan warga kerja RAC.
+              {t("reports.subtitle")}
             </CardDescription>
           </CardHeader>
           <CardContent>
             {(!data?.bookingsByMonth || data.bookingsByMonth.length === 0) ? (
-              <p className="p-6 text-center text-xs text-[#5B6472]">Tiada rekod tempahan bulanan.</p>
+              <p className="p-6 text-center text-xs text-[#5B6472]">{t("reports.noUsageData")}</p>
             ) : (
               <div className="space-y-3 text-xs">
                 {data.bookingsByMonth.map((m, idx) => (
                   <div key={idx} className="flex items-center justify-between border-b border-[#E2E5EC] pb-2">
                     <span className="font-mono font-medium">{m.month}</span>
-                    <span className="font-bold text-[#1B3A8C]">{m.count} tempahan</span>
+                    <span className="font-bold text-[#1B3A8C]">{m.count} {t("common.bookings")}</span>
                   </div>
                 ))}
               </div>
@@ -5792,7 +5824,7 @@ export default function ResourcesPage() {
         </div>
       ) : filtered.length === 0 ? (
         <div className="rounded-lg border border-dashed border-[#E2E5EC] bg-white p-12 text-center text-xs text-[#5B6472]">
-          Tiada sumber dijumpai padan dengan carian.
+          {t("common.noResourcesFound")}
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -5848,7 +5880,7 @@ export default function WaitingListPage() {
 
   const [waitingItems, setWaitingItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [actionLoading, setActionLoading] = useState(false);
+  const [actionItemId, setActionItemId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
   const fetchWaiting = async () => {
@@ -5875,29 +5907,29 @@ export default function WaitingListPage() {
   }, []);
 
   const handleClaim = async (id: string) => {
-    setActionLoading(true);
+    setActionItemId(id);
     setFeedback(null);
     const res = await claimWaitingList(id);
     if (res.success) {
       setFeedback({ type: "success", message: t("waitingList.claimedSuccess") });
       await fetchWaiting();
     } else {
-      setFeedback({ type: "error", message: res.error || "Gagal menebus slot" });
+      setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
-    setActionLoading(false);
+    setActionItemId(null);
   };
 
   const handleLeave = async (id: string) => {
-    setActionLoading(true);
+    setActionItemId(id);
     setFeedback(null);
     const res = await leaveWaitingList(id);
     if (res.success) {
-      setFeedback({ type: "success", message: "Anda telah keluar dari senarai menunggu." });
+      setFeedback({ type: "success", message: locale === "ms" ? "Anda telah keluar dari senarai menunggu." : "You have left the waiting list." });
       await fetchWaiting();
     } else {
-      setFeedback({ type: "error", message: res.error || "Ralat keluar dari barisan" });
+      setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
-    setActionLoading(false);
+    setActionItemId(null);
   };
 
   return (
@@ -5932,9 +5964,9 @@ export default function WaitingListPage() {
 
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-base">Barisan Giliran Saya (FIFO)</CardTitle>
+          <CardTitle className="text-base">{t("common.myQueue")}</CardTitle>
           <CardDescription className="text-xs">
-            Bila ada pembatalan, orang pertama dalam barisan akan diberi notifikasi dan tempoh 2 jam untuk menuntut slot.
+            {t("common.myQueueDesc")}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -5945,7 +5977,7 @@ export default function WaitingListPage() {
             </div>
           ) : waitingItems.length === 0 ? (
             <div className="p-8 text-center text-xs text-[#5B6472]">
-              Tiada permohonan senarai menunggu aktif pada masa ini.
+              {t("common.noWaitingItems")}
             </div>
           ) : (
             <div className="space-y-3">
@@ -5953,6 +5985,7 @@ export default function WaitingListPage() {
                 const isNotified = item.status === "notified";
                 const start = new Date(item.desired_start);
                 const end = new Date(item.desired_end);
+                const isProcessing = actionItemId === item.id;
 
                 return (
                   <div
@@ -5974,12 +6007,12 @@ export default function WaitingListPage() {
                       </div>
 
                       <p className="text-[11px] text-[#5B6472]">
-                        Slot Dihasratkan: {format(start, "d MMM yyyy, HH:mm", { locale: dateLocale })} - {format(end, "HH:mm")}
+                        {locale === "ms" ? "Slot Dihasratkan" : "Desired Slot"}: {format(start, "d MMM yyyy, HH:mm", { locale: dateLocale })} - {format(end, "HH:mm")}
                       </p>
 
                       {isNotified && item.expires_at && (
                         <p className="text-xs font-semibold text-amber-900">
-                          Tamat Tuntutan 2 Jam: {format(new Date(item.expires_at), "HH:mm")} (Sila tuntut sebelum tamat!)
+                          {locale === "ms" ? "Tamat Tuntutan 2 Jam" : "2-Hour Claim Window Closes"}: {format(new Date(item.expires_at), "HH:mm")}
                         </p>
                       )}
                     </div>
@@ -5989,9 +6022,12 @@ export default function WaitingListPage() {
                         <Button
                           size="sm"
                           onClick={() => handleClaim(item.id)}
-                          disabled={actionLoading}
+                          disabled={isProcessing}
                           className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs h-8"
                         >
+                          {isProcessing ? (
+                            <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                          ) : null}
                           {t("waitingList.claimBtn")}
                         </Button>
                       )}
@@ -6000,9 +6036,12 @@ export default function WaitingListPage() {
                         size="sm"
                         variant="outline"
                         onClick={() => handleLeave(item.id)}
-                        disabled={actionLoading}
+                        disabled={isProcessing}
                         className="text-xs h-8 text-red-600 hover:text-red-700 hover:bg-red-50"
                       >
+                        {isProcessing ? (
+                          <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                        ) : null}
                         {t("waitingList.leaveBtn")}
                       </Button>
                     </div>
@@ -6379,16 +6418,16 @@ export function BookingDrawer({
             <div className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50 p-5 text-center">
               <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600" />
               <h3 className="text-sm font-bold text-emerald-900">
-                Tempahan Berjaya Dihantar!
+                {t("common.success")}!
               </h3>
               <p className="text-xs text-[#5B6472]">
-                Nombor Rujukan Tempahan Anda:
+                {t("booking.refNo")}:
               </p>
               <div className="inline-block rounded-md bg-[#1B3A8C] px-3 py-1.5 font-mono text-sm font-bold text-white">
                 {successCode}
               </div>
               <p className="text-[11px] text-[#5B6472] mt-2">
-                Permohonan telah dihantar kepada Pentadbir RAC untuk disemak dan diluluskan.
+                {t("booking.cancelRequestedSuccess")}
               </p>
               <Button onClick={onClose} className="w-full mt-4 bg-[#1B3A8C] hover:bg-[#142A66] text-white">
                 {t("common.close")}
@@ -6468,7 +6507,7 @@ export function BookingDrawer({
                   <option value="">{t("booking.noRoom")}</option>
                   {rooms.map((rm) => (
                     <option key={rm.id} value={rm.id}>
-                      {rm.name} (Kapasiti: {rm.capacity} pax) - {rm.location}
+                      {rm.name} ({t("common.capacity")}: {rm.capacity} {t("common.people")}) - {rm.location}
                     </option>
                   ))}
                 </select>
@@ -6498,7 +6537,7 @@ export function BookingDrawer({
                           <span className="font-medium">{eq.name}</span>
                         </div>
                         <Badge variant="outline" className="text-[10px]">
-                          {eq.total_quantity} unit total
+                          {eq.total_quantity} {t("common.units")}
                         </Badge>
                       </label>
                     );
@@ -6599,6 +6638,7 @@ export function CalendarView({
   const [selectedResource, setSelectedResource] = useState<string>("all");
   const [events, setEvents] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const cacheRef = React.useRef<Map<string, any[]>>(new Map());
 
   // Auto switch to Day view on mobile screen width
   useEffect(() => {
@@ -6610,7 +6650,6 @@ export function CalendarView({
   // Fetch calendar events whenever date, view, or resource filter changes
   useEffect(() => {
     async function fetchCalendar() {
-      setLoading(true);
       let start: Date;
       let end: Date;
 
@@ -6622,11 +6661,19 @@ export function CalendarView({
         end = endOfWeek(currentDate, { weekStartsOn: 1 });
       }
 
+      const cacheKey = `${start.toISOString()}_${end.toISOString()}_${selectedResource}`;
+      if (cacheRef.current.has(cacheKey)) {
+        setEvents(cacheRef.current.get(cacheKey)!);
+        return;
+      }
+
+      setLoading(true);
       const data = await getCalendarWeek(
         start.toISOString(),
         end.toISOString(),
         selectedResource
       );
+      cacheRef.current.set(cacheKey, data);
       setEvents(data);
       setLoading(false);
     }
@@ -6718,14 +6765,14 @@ export function CalendarView({
           >
             <option value="all">
               {userRole === "admin"
-                ? "Semua 10 Bilik Mesyuarat"
+                ? t("common.allRooms10")
                 : userRole === "it_admin"
-                ? "Semua Peralatan IT"
+                ? t("common.allEquipmentsIT")
                 : t("calendar.allRooms")}
             </option>
             {resources.map((r) => (
               <option key={r.id} value={r.id}>
-                {r.name} ({r.type === "meeting_room" ? `${r.capacity} pax` : `${r.total_quantity} unit`})
+                {r.name} ({r.type === "meeting_room" ? `${r.capacity} ${t("common.people")}` : `${r.total_quantity} ${t("common.units")}`})
               </option>
             ))}
           </select>
@@ -6774,9 +6821,9 @@ export function CalendarView({
           <div className="min-w-[700px]">
             {/* Header 7 Hari */}
             <div className="grid grid-cols-7 border-b border-[#E2E5EC] bg-[#F4F5F7] text-center text-xs font-semibold text-[#111827]">
-              {["Isnin", "Selasa", "Rabu", "Khamis", "Jumaat", "Sabtu", "Ahad"].map((dayName, idx) => (
-                <div key={idx} className="p-2.5 border-r border-[#E2E5EC] last:border-r-0">
-                  {dayName}
+              {[0, 1, 2, 3, 4, 5, 6].map((dayOffset) => (
+                <div key={dayOffset} className="p-2.5 border-r border-[#E2E5EC] last:border-r-0">
+                  {format(addDays(monthCalendarStart, dayOffset), "EEEE", { locale: dateLocale })}
                 </div>
               ))}
             </div>
@@ -6814,7 +6861,7 @@ export function CalendarView({
                           variant="secondary"
                           className="text-[9px] px-1 py-0 h-4 font-normal text-[#5B6472]"
                         >
-                          {dayEvents.length} tempahan
+                          {dayEvents.length} {t("common.bookings")}
                         </Badge>
                       )}
                     </div>
@@ -6842,7 +6889,7 @@ export function CalendarView({
                       ))}
                       {dayEvents.length > 2 && (
                         <div className="text-[9px] text-[#5B6472] pl-1 font-medium">
-                          +{dayEvents.length - 2} lagi...
+                          +{dayEvents.length - 2} {t("common.more")}...
                         </div>
                       )}
                     </div>
@@ -6926,7 +6973,7 @@ export function CalendarView({
                                   variant={event.isOwner ? "rac" : event.status === "approved" ? "approved" : "pending"}
                                   className="text-[9px] py-0 px-1 shrink-0"
                                 >
-                                  {event.isOwner ? "Tempahan Anda" : t(`statuses.${event.status}`)}
+                                  {event.isOwner ? t("common.yourBooking") : t(`statuses.${event.status}`)}
                                 </Badge>
                               </div>
                               <div className="mt-0.5 truncate text-[10px] text-[#5B6472]">
@@ -6963,7 +7010,7 @@ export function CalendarView({
                             {userRole === "staff" ? (
                               <span className="hidden text-[10px] text-[#1B3A8C] font-semibold group-hover:flex items-center gap-1">
                                 <Plus className="h-3 w-3" />
-                                {t("common.free")} (Tempah)
+                                {t("common.free")} ({t("calendar.bookSlot")})
                               </span>
                             ) : (
                               <span className="text-[10px] text-gray-300 font-normal select-none">
@@ -7131,10 +7178,10 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
                   </div>
                   <div className="hidden sm:block text-left">
                     <p className="text-xs font-semibold text-[#111827] leading-none truncate max-w-[120px]">
-                      {user.full_name || "Staf RAC"}
+                      {user.full_name || t("roles.staff")}
                     </p>
                     <p className="text-[10px] text-[#5B6472] leading-none mt-0.5 capitalize">
-                      {user.role === "admin" ? "Admin RAC" : user.role === "it_admin" ? "IT Admin" : "Staf RAC"}
+                      {t(`roles.${user.role || "staff"}`)}
                     </p>
                   </div>
                 </button>
@@ -7146,7 +7193,7 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
                   <p className="text-[11px] text-[#5B6472] truncate">{user.email}</p>
                   <div className="mt-1 flex items-center gap-1.5">
                     <Badge variant="rac" className="text-[9px] uppercase px-1 py-0">
-                      {user.role === "admin" ? "Admin" : user.role === "it_admin" ? "IT Admin" : "Staff"}
+                      {user.role === "admin" ? t("common.roomAdminBadge") : user.role === "it_admin" ? t("common.itAdminBadge") : t("common.staffBadge")}
                     </Badge>
                     <Badge
                       variant={user.status === "active" ? "approved" : "pending"}
@@ -7190,7 +7237,7 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
             <div className="space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-[#E2E5EC]">
                 <span className="font-bold text-xs uppercase text-[#1B3A8C]">
-                  Menu Sistem RAC
+                  {t("common.racMenuTitle")}
                 </span>
                 <Button variant="ghost" size="icon" onClick={() => setMobileMenuOpen(false)} className="h-7 w-7">
                   <X className="h-4 w-4" />
@@ -7221,7 +7268,7 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
 
               {filteredAdmin.length > 0 && (
                 <div className="pt-2 border-t border-[#E2E5EC]">
-                  <p className="px-3 mb-1 text-[10px] font-bold uppercase text-[#5B6472]">Pentadbir</p>
+                  <p className="px-3 mb-1 text-[10px] font-bold uppercase text-[#5B6472]">{t("nav.admin")}</p>
                   <nav className="space-y-1">
                     {filteredAdmin.map((item) => {
                       const Icon = item.icon;
@@ -7347,7 +7394,7 @@ export function Sidebar({ userRole = "staff", accountStatus = "active" }: Sideba
   // Menu Utama: Tempahan Saya & Senarai Menunggu HANYA untuk staf biasa
   const mainNav = [
     {
-      title: userRole === "staff" ? t("nav.calendar") : "Kalendar Pantauan",
+      title: userRole === "staff" ? t("nav.calendar") : t("common.monitoringCalendar"),
       href: "/calendar",
       icon: CalendarDays,
       roles: ["staff", "admin", "it_admin"],
@@ -7380,13 +7427,13 @@ export function Sidebar({ userRole = "staff", accountStatus = "active" }: Sideba
 
   const adminNav = [
     {
-      title: userRole === "it_admin" ? "Kelulusan & Pulangan IT" : t("nav.adminApprovals"),
+      title: userRole === "it_admin" ? t("common.itApprovalsReturns") : t("nav.adminApprovals"),
       href: "/admin/approvals",
       icon: CheckSquare,
       roles: ["admin", "it_admin"],
     },
     {
-      title: userRole === "admin" ? "Urus 10 Bilik Mesyuarat" : "Urus Peralatan IT",
+      title: userRole === "admin" ? t("common.manageRooms10") : t("common.manageEquipmentsIT"),
       href: "/admin/resources",
       icon: Settings2,
       roles: ["admin", "it_admin"],
@@ -7429,7 +7476,7 @@ export function Sidebar({ userRole = "staff", accountStatus = "active" }: Sideba
                 {t("nav.admin")}
               </span>
               <Badge variant="rac" className="text-[9px] uppercase px-1.5 py-0 font-semibold">
-                {userRole === "admin" ? "Admin Bilik" : "IT Admin"}
+                {userRole === "admin" ? t("common.roomAdminBadge") : t("common.itAdminBadge")}
               </Badge>
             </div>
             <nav className="space-y-1">
@@ -7458,7 +7505,7 @@ export function Sidebar({ userRole = "staff", accountStatus = "active" }: Sideba
         {/* Menu Utama / Pantauan */}
         <div>
           <p className="mb-2 px-3 text-[11px] font-bold uppercase tracking-wider text-[#5B6472]">
-            {userRole === "staff" ? "Menu Utama" : "Pantauan & Utiliti"}
+            {userRole === "staff" ? t("common.mainMenu") : t("common.monitoringAndUtility")}
           </p>
           <nav className="space-y-1">
             {filteredMainNav.map((item) => {
@@ -7661,7 +7708,7 @@ export function ResourceCard({ resource, onSelectForBooking }: ResourceCardProps
           <div className="flex items-center gap-1.5 font-medium text-[#111827]">
             <Laptop className="h-4 w-4 text-[#1B3A8C]" />
             <span>
-              {t("resource.totalUnits")}: <span className="font-bold">{resource.total_quantity} unit</span>
+              {t("resource.totalUnits")}: <span className="font-bold">{resource.total_quantity} {t("common.units")}</span>
             </span>
           </div>
         )}
@@ -7908,7 +7955,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rac-blue focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50",
+  "inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium transition-all duration-75 select-none cursor-pointer active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B3A8C] focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100",
   {
     variants: {
       variant: {
@@ -9600,7 +9647,61 @@ pause
     "available": "Available",
     "busy": "Busy",
     "free": "Free",
-    "myBooking": "My Booking"
+    "myBooking": "My Booking",
+    "people": "people",
+    "units": "units",
+    "more": "more",
+    "hours": "hours",
+    "minutes": "minutes",
+    "days": "days",
+    "bookings": "bookings",
+    "monitoringCalendar": "Monitoring Calendar",
+    "allRooms10": "All 10 Meeting Rooms",
+    "allEquipmentsIT": "All IT Equipment",
+    "manageRooms10": "Manage 10 Meeting Rooms",
+    "manageEquipmentsIT": "Manage IT Equipment",
+    "itApprovalsReturns": "IT Approvals & Returns",
+    "adminBoxRoom": "Meeting Room Approvals (RAC Admin)",
+    "adminBoxEquipment": "IT Equipment Approvals (RAC IT Admin)",
+    "totalPendingAction": "Total pending action",
+    "noPendingApprovals": "No pending reservation requests at this time.",
+    "applicant": "Requester",
+    "roomSection": "Room Section",
+    "equipmentSection": "Equipment Section",
+    "overallBookings": "Overall reservations",
+    "fromRequestToDecision": "From request to decision",
+    "cancelAndRequestCancel": "Cancelled & cancel requests",
+    "malaysiaTime": "(Malaysia Time)",
+    "yourBooking": "Your Booking",
+    "bookNow": "Book Now",
+    "allStatus": "All Statuses",
+    "noBookingsRecord": "No Reservation Records",
+    "noBookingsDesc": "You do not have any active reservation requests. Open Calendar to book a meeting room or equipment.",
+    "searchBookingPlaceholder": "Search title or reference code RAC-...",
+    "myQueue": "My Queue",
+    "myQueueDesc": "When a cancellation occurs, the first applicant in queue will be notified and given 2 hours to claim the slot.",
+    "noWaitingItems": "No active waiting list requests at this time.",
+    "noResourcesFound": "No resources found matching your search.",
+    "staffAndUsersList": "RAC Staff & User Directory",
+    "timeAndAgenda": "Time & Agenda Information",
+    "bookedResources": "Reserved Resources",
+    "cancelProcessingNotice": "Cancellation Request In Process by Administrator",
+    "cancelReasonLabel": "Cancellation reason",
+    "mainMenu": "Main Menu",
+    "monitoringAndUtility": "Monitoring & Utilities",
+    "roomAdminBadge": "Room Admin",
+    "itAdminBadge": "IT Admin",
+    "staffBadge": "RAC Staff",
+    "racMenuTitle": "RAC System Menu",
+    "daysOfWeek": {
+      "monday": "Monday",
+      "tuesday": "Tuesday",
+      "wednesday": "Wednesday",
+      "thursday": "Thursday",
+      "friday": "Friday",
+      "saturday": "Saturday",
+      "sunday": "Sunday"
+    }
   },
   "nav": {
     "dashboard": "Dashboard",
@@ -9686,7 +9787,8 @@ pause
     "slotBusyStaff": "Busy (Reserved)",
     "slotBusyAdmin": "Reserved by",
     "clickToBook": "Click to create reservation",
-    "joinWaitingList": "Join Waiting List"
+    "joinWaitingList": "Join Waiting List",
+    "bookSlot": "Book"
   },
   "resource": {
     "title": "RAC Resource Catalog",
@@ -9763,8 +9865,8 @@ pause
     "rejectedSuccess": "Request has been rejected."
   },
   "waitingList": {
-    "title": "Waiting List (FIFO)",
-    "subtitle": "Automated FIFO queue with 2-hour slot claim notification",
+    "title": "Waiting List",
+    "subtitle": "Automated sequential queue with 2-hour slot claim notification",
     "joinTitle": "Join Waiting List",
     "joinDesc": "This slot is currently full. If the original applicant cancels, you will be notified according to queue order.",
     "position": "Queue Position",
@@ -9776,12 +9878,14 @@ pause
   },
   "reports": {
     "title": "Resource Usage Reports & Analytics",
-    "subtitle": "Monthly booking analytics, double-booking rate, and CSV export",
+    "subtitle": "Monthly booking analytics, overlap rate, and CSV export",
     "totalBookings": "Total Bookings",
-    "doubleBookingRate": "Double-Booking Rate",
+    "doubleBookingRate": "Booking Conflict Rate",
     "avgApprovalTime": "Average Approval Time",
     "cancellationRate": "Cancellation Rate",
     "mostUsedTitle": "Most Frequently Used Resources",
+    "mostUsedDesc": "Helps RAC management make informed asset procurement decisions.",
+    "noUsageData": "Insufficient usage data.",
     "monthlyTrend": "Monthly Reservation Trend",
     "exportCSV": "Export Report (CSV)",
     "filterMonth": "Month",
@@ -9789,18 +9893,13 @@ pause
   },
   "profile": {
     "title": "My Profile",
-    "subtitle": "Manage personal account details, language, and theme",
+    "subtitle": "Manage personal account details, language, and system settings",
     "personalInfo": "Personal Information",
     "preferences": "System Preferences",
     "role": "System Role",
     "accountStatus": "Account Status",
     "language": "Preferred Language",
     "languageDesc": "Select interface display language",
-    "theme": "Display Theme",
-    "themeDesc": "Select light or dark mode",
-    "light": "Light Mode",
-    "dark": "Dark Mode",
-    "system": "System Default",
     "updateSuccess": "Profile updated successfully.",
     "updateError": "Failed to update profile."
   },
@@ -9917,7 +10016,61 @@ export function translate(dict: Dictionary, key: string, fallback?: string): str
     "available": "Tersedia",
     "busy": "Sibuk",
     "free": "Kosong",
-    "myBooking": "Tempahan Saya"
+    "myBooking": "Tempahan Saya",
+    "people": "orang",
+    "units": "unit",
+    "more": "lagi",
+    "hours": "jam",
+    "minutes": "minit",
+    "days": "hari",
+    "bookings": "tempahan",
+    "monitoringCalendar": "Kalendar Pantauan",
+    "allRooms10": "Semua 10 Bilik Mesyuarat",
+    "allEquipmentsIT": "Semua Peralatan IT",
+    "manageRooms10": "Urus 10 Bilik Mesyuarat",
+    "manageEquipmentsIT": "Urus Peralatan IT",
+    "itApprovalsReturns": "Kelulusan & Pemulangan IT",
+    "adminBoxRoom": "Peti Kelulusan Bilik Mesyuarat (Admin RAC)",
+    "adminBoxEquipment": "Peti Kelulusan Peralatan IT (IT Admin RAC)",
+    "totalPendingAction": "Jumlah menunggu tindakan",
+    "noPendingApprovals": "Tiada permohonan tempahan menunggu kelulusan pada masa ini.",
+    "applicant": "Pemohon",
+    "roomSection": "Bahagian Bilik",
+    "equipmentSection": "Bahagian Peralatan",
+    "overallBookings": "Keseluruhan tempahan",
+    "fromRequestToDecision": "Dari permohonan ke keputusan",
+    "cancelAndRequestCancel": "Batal & permohonan batal",
+    "malaysiaTime": "(Waktu Malaysia)",
+    "yourBooking": "Tempahan Anda",
+    "bookNow": "Tempah Sekarang",
+    "allStatus": "Semua Status",
+    "noBookingsRecord": "Tiada Rekod Tempahan",
+    "noBookingsDesc": "Anda belum mempunyai sebarang permohonan tempahan aktif. Buka Kalendar untuk membuat tempahan bilik mesyuarat atau peralatan.",
+    "searchBookingPlaceholder": "Cari tajuk atau no rujukan RAC-...",
+    "myQueue": "Barisan Giliran Saya",
+    "myQueueDesc": "Bila ada pembatalan, individu pertama dalam barisan akan diberi notifikasi dan tempoh 2 jam untuk menuntut slot.",
+    "noWaitingItems": "Tiada permohonan senarai menunggu aktif pada masa ini.",
+    "noResourcesFound": "Tiada sumber dijumpai padan dengan carian.",
+    "staffAndUsersList": "Senarai Staf & Pengguna RAC",
+    "timeAndAgenda": "Maklumat Masa & Agenda",
+    "bookedResources": "Sumber Yang Ditempah",
+    "cancelProcessingNotice": "Permohonan Pembatalan Sedang Diproses Pentadbir",
+    "cancelReasonLabel": "Sebab pembatalan",
+    "mainMenu": "Menu Utama",
+    "monitoringAndUtility": "Pantauan & Utiliti",
+    "roomAdminBadge": "Admin Bilik",
+    "itAdminBadge": "IT Admin",
+    "staffBadge": "Staf RAC",
+    "racMenuTitle": "Menu Sistem RAC",
+    "daysOfWeek": {
+      "monday": "Isnin",
+      "tuesday": "Selasa",
+      "wednesday": "Rabu",
+      "thursday": "Khamis",
+      "friday": "Jumaat",
+      "saturday": "Sabtu",
+      "sunday": "Ahad"
+    }
   },
   "nav": {
     "dashboard": "Papan Pemuka",
@@ -9937,7 +10090,7 @@ export function translate(dict: Dictionary, key: string, fallback?: string): str
   "auth": {
     "loginTitle": "Log Masuk Sistem",
     "loginSubtitle": "Sistem Tempahan Bilik Mesyuarat & Peralatan IT RAC",
-    "registerTitle": "Daftar Akaun Staff RAC",
+    "registerTitle": "Daftar Akaun Staf RAC",
     "registerSubtitle": "Daftar menggunakan akaun emel rasmi @rac.gov.my",
     "emailLabel": "Nama Pengguna / Emel Rasmi RAC",
     "emailPlaceholder": "nama@rac.gov.my atau username (cth: admin)",
@@ -9969,7 +10122,7 @@ export function translate(dict: Dictionary, key: string, fallback?: string): str
     "requiredField": "Ruangan ini wajib diisi."
   },
   "roles": {
-    "staff": "Staff RAC",
+    "staff": "Staf RAC",
     "admin": "Admin RAC",
     "it_admin": "IT Admin RAC"
   },
@@ -10003,7 +10156,8 @@ export function translate(dict: Dictionary, key: string, fallback?: string): str
     "slotBusyStaff": "Sibuk (Ditempah)",
     "slotBusyAdmin": "Ditempah oleh",
     "clickToBook": "Klik untuk buat tempahan",
-    "joinWaitingList": "Sertai Senarai Menunggu"
+    "joinWaitingList": "Sertai Senarai Menunggu",
+    "bookSlot": "Tempah"
   },
   "resource": {
     "title": "Katalog Sumber RAC",
@@ -10080,8 +10234,8 @@ export function translate(dict: Dictionary, key: string, fallback?: string): str
     "rejectedSuccess": "Permohonan telah ditolak."
   },
   "waitingList": {
-    "title": "Senarai Menunggu (Waiting List)",
-    "subtitle": "Sistem giliran FIFO automatik dengan tuntutan slot dalam 2 jam",
+    "title": "Senarai Menunggu",
+    "subtitle": "Sistem giliran berperingkat automatik dengan tuntutan slot dalam tempoh 2 jam",
     "joinTitle": "Sertai Senarai Menunggu",
     "joinDesc": "Slot ini telah penuh. Jika pemohon asal membatalkan tempahan, anda akan dimaklumkan mengikut giliran.",
     "position": "Kedudukan Dalam Barisan",
@@ -10093,12 +10247,14 @@ export function translate(dict: Dictionary, key: string, fallback?: string): str
   },
   "reports": {
     "title": "Laporan & Statistik Penggunaan Sumber",
-    "subtitle": "Analitik tempahan bulanan, kadar double-booking, dan eksport data CSV",
+    "subtitle": "Analisis tempahan bulanan, kadar pertindihan, dan eksport data CSV",
     "totalBookings": "Jumlah Tempahan",
-    "doubleBookingRate": "Kadar Double-Booking",
+    "doubleBookingRate": "Kadar Pertindihan Tempahan",
     "avgApprovalTime": "Purata Masa Kelulusan",
     "cancellationRate": "Kadar Pembatalan",
     "mostUsedTitle": "Sumber Paling Kerap Digunakan",
+    "mostUsedDesc": "Membantu pihak pengurusan RAC membuat keputusan penambahan aset.",
+    "noUsageData": "Tiada data penggunaan mencukupi.",
     "monthlyTrend": "Trend Tempahan Bulanan",
     "exportCSV": "Eksport Laporan (CSV)",
     "filterMonth": "Bulan",
@@ -10106,24 +10262,19 @@ export function translate(dict: Dictionary, key: string, fallback?: string): str
   },
   "profile": {
     "title": "Profil Saya",
-    "subtitle": "Urus maklumat akaun, bahasa dan tema sistem",
+    "subtitle": "Urus maklumat akaun, bahasa dan sistem",
     "personalInfo": "Maklumat Peribadi",
     "preferences": "Tetapan Sistem",
     "role": "Peranan Sistem",
     "accountStatus": "Status Akaun",
     "language": "Pilihan Bahasa",
     "languageDesc": "Pilih bahasa paparan antaramuka",
-    "theme": "Tema Paparan",
-    "themeDesc": "Pilih mod cerah atau gelap",
-    "light": "Mod Cerah",
-    "dark": "Mod Gelap",
-    "system": "Ikut Sistem",
     "updateSuccess": "Profil berjaya dikemaskini.",
     "updateError": "Gagal mengemaskini profil."
   },
   "adminUsers": {
     "title": "Pengurusan Pengguna",
-    "subtitle": "Aktifkan akaun baru dan tetapkan peranan staff",
+    "subtitle": "Aktifkan akaun baharu dan tetapkan peranan staf",
     "name": "Nama Penuh",
     "email": "Emel",
     "dept": "Jabatan",
@@ -10134,7 +10285,7 @@ export function translate(dict: Dictionary, key: string, fallback?: string): str
     "suspend": "Gantung",
     "makeAdmin": "Tukar ke Admin",
     "makeItAdmin": "Tukar ke IT Admin",
-    "makeStaff": "Tukar ke Staff",
+    "makeStaff": "Tukar ke Staf",
     "activationSuccess": "Akaun berjaya diaktifkan.",
     "roleSuccess": "Peranan berjaya dikemaskini."
   },
@@ -11368,75 +11519,114 @@ create policy "Lihat kelulusan"
 -- ==============================================================================
 -- RAC SHARED RESOURCE RESERVATION SYSTEM
 -- SEED USERS: 1 Pengguna untuk Setiap Peranan (Admin, IT Admin, Staff)
+-- Menyokong 'Upsert' pintar: Jika akaun sudah wujud, kata laluan & profil dikemas kini.
 -- ==============================================================================
 
 create extension if not exists pgcrypto;
 
 do $$
 declare
-  admin_id uuid := 'a0000000-0000-0000-0000-000000000001';
-  itadmin_id uuid := 'a0000000-0000-0000-0000-000000000002';
-  staff_id uuid := 'a0000000-0000-0000-0000-000000000003';
+  v_admin_id uuid;
+  v_itadmin_id uuid;
+  v_staff_id uuid;
 begin
   -- 1. ADMIN RAC (Pentadbiran Bilik Mesyuarat & Sistem)
   -- Login: admin atau admin@rac.gov.my | Password: Admin123!
-  insert into auth.users (
-    id, instance_id, email, encrypted_password, email_confirmed_at,
-    raw_app_meta_data, raw_user_meta_data, created_at, updated_at, role, aud
-  ) values (
-    admin_id, '00000000-0000-0000-0000-000000000000', 'admin@rac.gov.my',
-    crypt('Admin123!', gen_salt('bf')), now(),
-    '{"provider":"email","providers":["email"]}',
-    '{"full_name":"Pentadbir Utama RAC","role":"admin","status":"active"}',
-    now(), now(), 'authenticated', 'authenticated'
-  ) on conflict (id) do update set
-    encrypted_password = crypt('Admin123!', gen_salt('bf')),
-    email_confirmed_at = now();
+  select id into v_admin_id from auth.users where lower(email) = 'admin@rac.gov.my' limit 1;
+  
+  if v_admin_id is null then
+    v_admin_id := gen_random_uuid();
+    insert into auth.users (
+      id, instance_id, email, encrypted_password, email_confirmed_at,
+      raw_app_meta_data, raw_user_meta_data, created_at, updated_at, role, aud
+    ) values (
+      v_admin_id, '00000000-0000-0000-0000-000000000000', 'admin@rac.gov.my',
+      crypt('Admin123!', gen_salt('bf')), now(),
+      '{"provider":"email","providers":["email"]}',
+      '{"full_name":"Pentadbir Utama RAC","role":"admin","status":"active"}',
+      now(), now(), 'authenticated', 'authenticated'
+    );
+  else
+    update auth.users
+    set encrypted_password = crypt('Admin123!', gen_salt('bf')),
+        email_confirmed_at = coalesce(email_confirmed_at, now()),
+        raw_user_meta_data = jsonb_set(coalesce(raw_user_meta_data, '{}'::jsonb), '{role}', '"admin"'),
+        updated_at = now()
+    where id = v_admin_id;
+  end if;
 
   insert into public.profiles (id, full_name, email, department, phone, role, status, preferred_language, updated_at)
-  values (admin_id, 'Pentadbir Utama RAC', 'admin@rac.gov.my', 'Pentadbiran & Fasiliti', '012-3456780', 'admin', 'active', 'ms', now())
+  values (v_admin_id, 'Pentadbir Utama RAC', 'admin@rac.gov.my', 'Pentadbiran & Fasiliti', '012-3456780', 'admin', 'active', 'ms', now())
   on conflict (id) do update set
-    role = 'admin', status = 'active', full_name = 'Pentadbir Utama RAC';
+    role = 'admin',
+    status = 'active',
+    full_name = 'Pentadbir Utama RAC';
+
 
   -- 2. IT ADMIN RAC (Peralatan IT & Pengesahan Pemulangan)
   -- Login: itadmin atau itadmin@rac.gov.my | Password: Itadmin123!
-  insert into auth.users (
-    id, instance_id, email, encrypted_password, email_confirmed_at,
-    raw_app_meta_data, raw_user_meta_data, created_at, updated_at, role, aud
-  ) values (
-    itadmin_id, '00000000-0000-0000-0000-000000000000', 'itadmin@rac.gov.my',
-    crypt('Itadmin123!', gen_salt('bf')), now(),
-    '{"provider":"email","providers":["email"]}',
-    '{"full_name":"Pegawai IT RAC","role":"it_admin","status":"active"}',
-    now(), now(), 'authenticated', 'authenticated'
-  ) on conflict (id) do update set
-    encrypted_password = crypt('Itadmin123!', gen_salt('bf')),
-    email_confirmed_at = now();
+  select id into v_itadmin_id from auth.users where lower(email) = 'itadmin@rac.gov.my' limit 1;
+  
+  if v_itadmin_id is null then
+    v_itadmin_id := gen_random_uuid();
+    insert into auth.users (
+      id, instance_id, email, encrypted_password, email_confirmed_at,
+      raw_app_meta_data, raw_user_meta_data, created_at, updated_at, role, aud
+    ) values (
+      v_itadmin_id, '00000000-0000-0000-0000-000000000000', 'itadmin@rac.gov.my',
+      crypt('Itadmin123!', gen_salt('bf')), now(),
+      '{"provider":"email","providers":["email"]}',
+      '{"full_name":"Pegawai IT RAC","role":"it_admin","status":"active"}',
+      now(), now(), 'authenticated', 'authenticated'
+    );
+  else
+    update auth.users
+    set encrypted_password = crypt('Itadmin123!', gen_salt('bf')),
+        email_confirmed_at = coalesce(email_confirmed_at, now()),
+        raw_user_meta_data = jsonb_set(coalesce(raw_user_meta_data, '{}'::jsonb), '{role}', '"it_admin"'),
+        updated_at = now()
+    where id = v_itadmin_id;
+  end if;
 
   insert into public.profiles (id, full_name, email, department, phone, role, status, preferred_language, updated_at)
-  values (itadmin_id, 'Pegawai IT RAC', 'itadmin@rac.gov.my', 'Teknologi Maklumat', '012-3456781', 'it_admin', 'active', 'ms', now())
+  values (v_itadmin_id, 'Pegawai IT RAC', 'itadmin@rac.gov.my', 'Teknologi Maklumat', '012-3456781', 'it_admin', 'active', 'ms', now())
   on conflict (id) do update set
-    role = 'it_admin', status = 'active', full_name = 'Pegawai IT RAC';
+    role = 'it_admin',
+    status = 'active',
+    full_name = 'Pegawai IT RAC';
+
 
   -- 3. STAF BIASA RAC (Membuat Tempahan & Senarai Menunggu)
   -- Login: staff1 atau staff1@rac.gov.my | Password: Staff123!
-  insert into auth.users (
-    id, instance_id, email, encrypted_password, email_confirmed_at,
-    raw_app_meta_data, raw_user_meta_data, created_at, updated_at, role, aud
-  ) values (
-    staff_id, '00000000-0000-0000-0000-000000000000', 'staff1@rac.gov.my',
-    crypt('Staff123!', gen_salt('bf')), now(),
-    '{"provider":"email","providers":["email"]}',
-    '{"full_name":"Muhammad Amir (Staf)","role":"staff","status":"active"}',
-    now(), now(), 'authenticated', 'authenticated'
-  ) on conflict (id) do update set
-    encrypted_password = crypt('Staff123!', gen_salt('bf')),
-    email_confirmed_at = now();
+  select id into v_staff_id from auth.users where lower(email) = 'staff1@rac.gov.my' limit 1;
+  
+  if v_staff_id is null then
+    v_staff_id := gen_random_uuid();
+    insert into auth.users (
+      id, instance_id, email, encrypted_password, email_confirmed_at,
+      raw_app_meta_data, raw_user_meta_data, created_at, updated_at, role, aud
+    ) values (
+      v_staff_id, '00000000-0000-0000-0000-000000000000', 'staff1@rac.gov.my',
+      crypt('Staff123!', gen_salt('bf')), now(),
+      '{"provider":"email","providers":["email"]}',
+      '{"full_name":"Muhammad Amir (Staf)","role":"staff","status":"active"}',
+      now(), now(), 'authenticated', 'authenticated'
+    );
+  else
+    update auth.users
+    set encrypted_password = crypt('Staff123!', gen_salt('bf')),
+        email_confirmed_at = coalesce(email_confirmed_at, now()),
+        raw_user_meta_data = jsonb_set(coalesce(raw_user_meta_data, '{}'::jsonb), '{role}', '"staff"'),
+        updated_at = now()
+    where id = v_staff_id;
+  end if;
 
   insert into public.profiles (id, full_name, email, department, phone, role, status, preferred_language, updated_at)
-  values (staff_id, 'Muhammad Amir (Staf)', 'staff1@rac.gov.my', 'Aset & Operasi', '012-3456782', 'staff', 'active', 'ms', now())
+  values (v_staff_id, 'Muhammad Amir (Staf)', 'staff1@rac.gov.my', 'Aset & Operasi', '012-3456782', 'staff', 'active', 'ms', now())
   on conflict (id) do update set
-    role = 'staff', status = 'active', full_name = 'Muhammad Amir (Staf)';
+    role = 'staff',
+    status = 'active',
+    full_name = 'Muhammad Amir (Staf)';
 
 end $$;
 

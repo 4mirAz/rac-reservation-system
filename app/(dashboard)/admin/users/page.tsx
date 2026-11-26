@@ -16,7 +16,7 @@ import {
 import { Shield, Check, MoreVertical, Ban, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 
 export default function AdminUsersPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [users, setUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
@@ -117,9 +117,9 @@ export default function AdminUsersPage() {
 
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-base">Senarai Staf & Pengguna RAC</CardTitle>
+          <CardTitle className="text-base">{t("common.staffAndUsersList")}</CardTitle>
           <CardDescription className="text-xs">
-            Jumlah pengguna berdaftar: {users.length}
+            {locale === "ms" ? "Jumlah pengguna berdaftar" : "Total registered users"}: {users.length}
           </CardDescription>
         </CardHeader>
         <CardContent className="p-0">
@@ -132,7 +132,7 @@ export default function AdminUsersPage() {
             </div>
           ) : users.length === 0 ? (
             <div className="p-6 text-center text-sm text-[#5B6472]">
-              Tiada pengguna dijumpai.
+              {locale === "ms" ? "Tiada pengguna dijumpai." : "No users found."}
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -194,14 +194,18 @@ export default function AdminUsersPage() {
                                 onClick={() => handleActivate(u.id)}
                                 className="h-7 bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-2"
                               >
-                                <Check className="mr-1 h-3.5 w-3.5" />
+                                {isProcessing ? (
+                                  <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <Check className="mr-1 h-3.5 w-3.5" />
+                                )}
                                 {t("adminUsers.activate")}
                               </Button>
                             )}
 
                             {u.id === currentUserId ? (
                               <Badge variant="rac" className="text-[10px] font-semibold px-2 py-0.5">
-                                Akaun Anda
+                                {locale === "ms" ? "Akaun Anda" : "Your Account"}
                               </Badge>
                             ) : (
                               /* Dropdown Aksi Lanjut */

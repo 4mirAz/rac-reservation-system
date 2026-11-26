@@ -91,7 +91,7 @@ export default function ReportsPage() {
           <p className="mt-2 text-2xl font-bold text-[#111827]">
             {data?.totalBookings || 0}
           </p>
-          <p className="text-[11px] text-[#5B6472] mt-0.5">Keseluruhan tempahan</p>
+          <p className="text-[11px] text-[#5B6472] mt-0.5">{t("common.overallBookings")}</p>
         </Card>
 
         {/* Kadar Double-Booking (Patut 0% selepas sistem dibina) */}
@@ -115,9 +115,9 @@ export default function ReportsPage() {
             <Clock className="h-4 w-4 text-[#F5A800]" />
           </div>
           <p className="mt-2 text-2xl font-bold text-[#111827]">
-            {data?.avgApprovalHours || 0} <span className="text-sm font-normal text-[#5B6472]">jam</span>
+            {data?.avgApprovalHours || 0} <span className="text-sm font-normal text-[#5B6472]">{t("common.hours")}</span>
           </p>
-          <p className="text-[11px] text-[#5B6472] mt-0.5">Dari permohonan ke keputusan</p>
+          <p className="text-[11px] text-[#5B6472] mt-0.5">{t("common.fromRequestToDecision")}</p>
         </Card>
 
         {/* Kadar Pembatalan */}
@@ -129,7 +129,7 @@ export default function ReportsPage() {
           <p className="mt-2 text-2xl font-bold text-[#111827]">
             {data?.cancelRate || 0}%
           </p>
-          <p className="text-[11px] text-[#5B6472] mt-0.5">Batal & permohonan batal</p>
+          <p className="text-[11px] text-[#5B6472] mt-0.5">{t("common.cancelAndRequestCancel")}</p>
         </Card>
       </div>
 
@@ -139,12 +139,12 @@ export default function ReportsPage() {
           <CardHeader className="pb-3">
             <CardTitle className="text-base">{t("reports.mostUsedTitle")}</CardTitle>
             <CardDescription className="text-xs">
-              Membantu pihak pengurusan RAC membuat keputusan penambahan aset.
+              {t("reports.mostUsedDesc")}
             </CardDescription>
           </CardHeader>
           <CardContent>
             {(!data?.mostUsedResources || data.mostUsedResources.length === 0) ? (
-              <p className="p-6 text-center text-xs text-[#5B6472]">Tiada data penggunaan mencukupi.</p>
+              <p className="p-6 text-center text-xs text-[#5B6472]">{t("reports.noUsageData")}</p>
             ) : (
               <div className="space-y-3 text-xs">
                 {data.mostUsedResources.map((res, idx) => (
@@ -155,7 +155,7 @@ export default function ReportsPage() {
                       </span>
                       <span className="font-semibold text-[#111827]">{res.resourceName}</span>
                     </div>
-                    <Badge variant="outline">{res.count} kali tempahan</Badge>
+                    <Badge variant="outline">{res.count} {t("common.bookings")}</Badge>
                   </div>
                 ))}
               </div>
@@ -168,18 +168,18 @@ export default function ReportsPage() {
           <CardHeader className="pb-3">
             <CardTitle className="text-base">{t("reports.monthlyTrend")}</CardTitle>
             <CardDescription className="text-xs">
-              Taburan tempahan bulanan warga kerja RAC.
+              {t("reports.subtitle")}
             </CardDescription>
           </CardHeader>
           <CardContent>
             {(!data?.bookingsByMonth || data.bookingsByMonth.length === 0) ? (
-              <p className="p-6 text-center text-xs text-[#5B6472]">Tiada rekod tempahan bulanan.</p>
+              <p className="p-6 text-center text-xs text-[#5B6472]">{t("reports.noUsageData")}</p>
             ) : (
               <div className="space-y-3 text-xs">
                 {data.bookingsByMonth.map((m, idx) => (
                   <div key={idx} className="flex items-center justify-between border-b border-[#E2E5EC] pb-2">
                     <span className="font-mono font-medium">{m.month}</span>
-                    <span className="font-bold text-[#1B3A8C]">{m.count} tempahan</span>
+                    <span className="font-bold text-[#1B3A8C]">{m.count} {t("common.bookings")}</span>
                   </div>
                 ))}
               </div>

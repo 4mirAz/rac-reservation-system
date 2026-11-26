@@ -29,7 +29,7 @@ export function Sidebar({ userRole = "staff", accountStatus = "active" }: Sideba
   // Menu Utama: Tempahan Saya & Senarai Menunggu HANYA untuk staf biasa
   const mainNav = [
     {
-      title: userRole === "staff" ? t("nav.calendar") : "Kalendar Pantauan",
+      title: userRole === "staff" ? t("nav.calendar") : t("common.monitoringCalendar"),
       href: "/calendar",
       icon: CalendarDays,
       roles: ["staff", "admin", "it_admin"],
@@ -62,13 +62,13 @@ export function Sidebar({ userRole = "staff", accountStatus = "active" }: Sideba
 
   const adminNav = [
     {
-      title: userRole === "it_admin" ? "Kelulusan & Pulangan IT" : t("nav.adminApprovals"),
+      title: userRole === "it_admin" ? t("common.itApprovalsReturns") : t("nav.adminApprovals"),
       href: "/admin/approvals",
       icon: CheckSquare,
       roles: ["admin", "it_admin"],
     },
     {
-      title: userRole === "admin" ? "Urus 10 Bilik Mesyuarat" : "Urus Peralatan IT",
+      title: userRole === "admin" ? t("common.manageRooms10") : t("common.manageEquipmentsIT"),
       href: "/admin/resources",
       icon: Settings2,
       roles: ["admin", "it_admin"],
@@ -111,7 +111,7 @@ export function Sidebar({ userRole = "staff", accountStatus = "active" }: Sideba
                 {t("nav.admin")}
               </span>
               <Badge variant="rac" className="text-[9px] uppercase px-1.5 py-0 font-semibold">
-                {userRole === "admin" ? "Admin Bilik" : "IT Admin"}
+                {userRole === "admin" ? t("common.roomAdminBadge") : t("common.itAdminBadge")}
               </Badge>
             </div>
             <nav className="space-y-1">
@@ -140,7 +140,7 @@ export function Sidebar({ userRole = "staff", accountStatus = "active" }: Sideba
         {/* Menu Utama / Pantauan */}
         <div>
           <p className="mb-2 px-3 text-[11px] font-bold uppercase tracking-wider text-[#5B6472]">
-            {userRole === "staff" ? "Menu Utama" : "Pantauan & Utiliti"}
+            {userRole === "staff" ? t("common.mainMenu") : t("common.monitoringAndUtility")}
           </p>
           <nav className="space-y-1">
             {filteredMainNav.map((item) => {

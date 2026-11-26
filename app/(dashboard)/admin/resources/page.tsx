@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Settings2, Plus, Edit2, Trash2, CheckCircle2, AlertCircle, Loader2, X } from "lucide-react";
 
 export default function AdminResourcesPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [resources, setResources] = useState<any[]>([]);
   const [userRole, setUserRole] = useState<string>("staff");
   const [loading, setLoading] = useState(true);
@@ -144,8 +144,8 @@ export default function AdminResourcesPage() {
           </h1>
           <p className="text-xs text-[#5B6472]">
             {userRole === "admin"
-              ? "Pengurusan 10 Bilik Mesyuarat RAC (Kapasiti, Aras, Kemudahan)"
-              : "Pengurusan Peralatan IT RAC (Kuantiti, Status, Penyelenggaraan)"}
+              ? (locale === "ms" ? "Pengurusan 10 Bilik Mesyuarat RAC (Kapasiti, Aras, Kemudahan)" : "Management of 10 RAC Meeting Rooms (Capacity, Level, Facilities)")
+              : (locale === "ms" ? "Pengurusan Peralatan IT RAC (Kuantiti, Status, Penyelenggaraan)" : "Management of RAC IT Equipment (Quantity, Status, Maintenance)")}
           </p>
         </div>
 
@@ -176,10 +176,10 @@ export default function AdminResourcesPage() {
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-base">
-            Senarai Sumber {userRole === "admin" ? "Bilik Mesyuarat" : "Peralatan IT"}
+            {locale === "ms" ? "Senarai Sumber" : "Resource List"} ({userRole === "admin" ? t("resource.meetingRooms") : t("resource.equipments")})
           </CardTitle>
           <CardDescription className="text-xs">
-            Jumlah rekod: {displayedResources.length}
+            {locale === "ms" ? "Jumlah rekod" : "Total records"}: {displayedResources.length}
           </CardDescription>
         </CardHeader>
         <CardContent className="p-0">
@@ -190,19 +190,19 @@ export default function AdminResourcesPage() {
             </div>
           ) : displayedResources.length === 0 ? (
             <div className="p-6 text-center text-xs text-[#5B6472]">
-              Tiada sumber didaftarkan.
+              {locale === "ms" ? "Tiada sumber didaftarkan." : "No resources registered."}
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="border-y border-[#E2E5EC] bg-[#F4F5F7] font-semibold text-[#5B6472]">
                   <tr>
-                    <th className="px-4 py-3">Nama Sumber</th>
-                    <th className="px-4 py-3">Jenis</th>
-                    <th className="px-4 py-3">Kapasiti / Unit</th>
-                    <th className="px-4 py-3">Lokasi</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Tindakan</th>
+                    <th className="px-4 py-3">{t("common.details")}</th>
+                    <th className="px-4 py-3">{t("resource.filterByType")}</th>
+                    <th className="px-4 py-3">{t("common.capacity")} / {t("common.quantity")}</th>
+                    <th className="px-4 py-3">{t("common.location")}</th>
+                    <th className="px-4 py-3">{t("common.status")}</th>
+                    <th className="px-4 py-3 text-right">{t("common.actions")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E2E5EC]">
@@ -215,7 +215,7 @@ export default function AdminResourcesPage() {
                         {r.type === "meeting_room" ? t("resource.meetingRooms") : t("resource.equipments")}
                       </td>
                       <td className="px-4 py-3 text-[#111827]">
-                        {r.type === "meeting_room" ? `${r.capacity} pax` : `${r.total_quantity} unit`}
+                        {r.type === "meeting_room" ? `${r.capacity} ${t("common.people")}` : `${r.total_quantity} ${t("common.units")}`}
                       </td>
                       <td className="px-4 py-3 text-[#5B6472]">
                         {r.location || "-"}

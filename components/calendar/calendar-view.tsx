@@ -46,6 +46,7 @@ export function CalendarView({
   const [selectedResource, setSelectedResource] = useState<string>("all");
   const [events, setEvents] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const cacheRef = React.useRef<Map<string, any[]>>(new Map());
 
   // Auto switch to Day view on mobile screen width
   useEffect(() => {
@@ -57,7 +58,6 @@ export function CalendarView({
   // Fetch calendar events whenever date, view, or resource filter changes
   useEffect(() => {
     async function fetchCalendar() {
-      setLoading(true);
       let start: Date;
       let end: Date;
 
@@ -69,11 +69,19 @@ export function CalendarView({
         end = endOfWeek(currentDate, { weekStartsOn: 1 });
       }
 
+      const cacheKey = `${start.toISOString()}_${end.toISOString()}_${selectedResource}`;
+      if (cacheRef.current.has(cacheKey)) {
+        setEvents(cacheRef.current.get(cacheKey)!);
+        return;
+      }
+
+      setLoading(true);
       const data = await getCalendarWeek(
         start.toISOString(),
         end.toISOString(),
         selectedResource
       );
+      cacheRef.current.set(cacheKey, data);
       setEvents(data);
       setLoading(false);
     }
@@ -165,14 +173,14 @@ export function CalendarView({
           >
             <option value="all">
               {userRole === "admin"
-                ? "Semua 10 Bilik Mesyuarat"
+                ? t("common.allRooms10")
                 : userRole === "it_admin"
-                ? "Semua Peralatan IT"
+                ? t("common.allEquipmentsIT")
                 : t("calendar.allRooms")}
             </option>
             {resources.map((r) => (
               <option key={r.id} value={r.id}>
-                {r.name} ({r.type === "meeting_room" ? `${r.capacity} pax` : `${r.total_quantity} unit`})
+                {r.name} ({r.type === "meeting_room" ? `${r.capacity} ${t("common.people")}` : `${r.total_quantity} ${t("common.units")}`})
               </option>
             ))}
           </select>
@@ -221,9 +229,9 @@ export function CalendarView({
           <div className="min-w-[700px]">
             {/* Header 7 Hari */}
             <div className="grid grid-cols-7 border-b border-[#E2E5EC] bg-[#F4F5F7] text-center text-xs font-semibold text-[#111827]">
-              {["Isnin", "Selasa", "Rabu", "Khamis", "Jumaat", "Sabtu", "Ahad"].map((dayName, idx) => (
-                <div key={idx} className="p-2.5 border-r border-[#E2E5EC] last:border-r-0">
-                  {dayName}
+              {[0, 1, 2, 3, 4, 5, 6].map((dayOffset) => (
+                <div key={dayOffset} className="p-2.5 border-r border-[#E2E5EC] last:border-r-0">
+                  {format(addDays(monthCalendarStart, dayOffset), "EEEE", { locale: dateLocale })}
                 </div>
               ))}
             </div>
@@ -261,7 +269,7 @@ export function CalendarView({
                           variant="secondary"
                           className="text-[9px] px-1 py-0 h-4 font-normal text-[#5B6472]"
                         >
-                          {dayEvents.length} tempahan
+                          {dayEvents.length} {t("common.bookings")}
                         </Badge>
                       )}
                     </div>
@@ -289,7 +297,7 @@ export function CalendarView({
                       ))}
                       {dayEvents.length > 2 && (
                         <div className="text-[9px] text-[#5B6472] pl-1 font-medium">
-                          +{dayEvents.length - 2} lagi...
+                          +{dayEvents.length - 2} {t("common.more")}...
                         </div>
                       )}
                     </div>
@@ -373,7 +381,7 @@ export function CalendarView({
                                   variant={event.isOwner ? "rac" : event.status === "approved" ? "approved" : "pending"}
                                   className="text-[9px] py-0 px-1 shrink-0"
                                 >
-                                  {event.isOwner ? "Tempahan Anda" : t(`statuses.${event.status}`)}
+                                  {event.isOwner ? t("common.yourBooking") : t(`statuses.${event.status}`)}
                                 </Badge>
                               </div>
                               <div className="mt-0.5 truncate text-[10px] text-[#5B6472]">
@@ -410,7 +418,7 @@ export function CalendarView({
                             {userRole === "staff" ? (
                               <span className="hidden text-[10px] text-[#1B3A8C] font-semibold group-hover:flex items-center gap-1">
                                 <Plus className="h-3 w-3" />
-                                {t("common.free")} (Tempah)
+                                {t("common.free")} ({t("calendar.bookSlot")})
                               </span>
                             ) : (
                               <span className="text-[10px] text-gray-300 font-normal select-none">

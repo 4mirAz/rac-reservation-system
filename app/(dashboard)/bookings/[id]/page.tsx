@@ -76,7 +76,7 @@ export default function BookingDetailPage() {
   if (!booking) {
     return (
       <div className="p-8 text-center text-xs text-[#5B6472]">
-        <p>Tempahan tidak dijumpai atau anda tiada kebenaran untuk melihatnya.</p>
+        <p>{locale === "ms" ? "Tempahan tidak dijumpai atau anda tiada kebenaran untuk melihatnya." : "Reservation not found or access denied."}</p>
         <Link href="/bookings">
           <Button size="sm" variant="outline" className="mt-3 text-xs">
             <ArrowLeft className="mr-1.5 h-3.5 w-3.5" />
@@ -204,9 +204,9 @@ export default function BookingDetailPage() {
       {/* Makluman Permohonan Batal jika wujud */}
       {booking.cancel_requested_at && (
         <div className="rounded-md border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-900">
-          <p className="font-bold">Permohonan Pembatalan Sedang Diproses Pentadbir</p>
+          <p className="font-bold">{t("common.cancelProcessingNotice")}</p>
           <p className="mt-1">
-            Sebab pembatalan: <span className="italic">"{booking.cancel_request_reason}"</span>
+            {t("common.cancelReasonLabel")}: <span className="italic">"{booking.cancel_request_reason}"</span>
           </p>
         </div>
       )}
@@ -216,7 +216,7 @@ export default function BookingDetailPage() {
         <div className="space-y-6 md:col-span-2">
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-semibold">Maklumat Masa & Agenda</CardTitle>
+              <CardTitle className="text-sm font-semibold">{t("common.timeAndAgenda")}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3 text-xs">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -232,7 +232,7 @@ export default function BookingDetailPage() {
                   <Clock className="h-4 w-4 text-[#1B3A8C]" />
                   <div>
                     <p className="text-[11px] text-[#5B6472]">{t("common.time")}</p>
-                    <p className="font-semibold">{format(start, "HH:mm")} - {format(end, "HH:mm")} (Waktu Malaysia)</p>
+                    <p className="font-semibold">{format(start, "HH:mm")} - {format(end, "HH:mm")} {t("common.malaysiaTime")}</p>
                   </div>
                 </div>
               </div>
@@ -249,7 +249,7 @@ export default function BookingDetailPage() {
           {/* Senarai Sumber Ditempah */}
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-semibold">Sumber Yang Ditempah</CardTitle>
+              <CardTitle className="text-sm font-semibold">{t("common.bookedResources")}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3 text-xs">
               {/* Bilik Mesyuarat */}
@@ -262,22 +262,22 @@ export default function BookingDetailPage() {
                     <div>
                       <p className="font-bold text-[#111827]">{roomItem.resources?.name}</p>
                       <p className="text-[11px] text-[#5B6472]">
-                        Kapasiti: {roomItem.resources?.capacity} orang • {roomItem.resources?.location}
+                        {t("common.capacity")}: {roomItem.resources?.capacity} {t("common.people")} • {roomItem.resources?.location}
                       </p>
                     </div>
                   </div>
                   <Badge variant="outline" className="text-[10px]">
-                    1 Bilik
+                    1 {t("resource.meetingRooms")}
                   </Badge>
                 </div>
               ) : (
-                <p className="text-[11px] text-[#5B6472] italic">Tiada bilik ditempah (Peralatan sahaja).</p>
+                <p className="text-[11px] text-[#5B6472] italic">{t("booking.noRoom")}</p>
               )}
 
               {/* Peralatan IT */}
               {equipmentItems.length > 0 && (
                 <div className="space-y-2 pt-2 border-t border-[#E2E5EC]">
-                  <p className="font-semibold text-[#111827]">Peralatan IT:</p>
+                  <p className="font-semibold text-[#111827]">{t("resource.equipments")}:</p>
                   {equipmentItems.map((item: any) => {
                     const isReturned = !!item.returned_at;
                     return (
@@ -290,7 +290,7 @@ export default function BookingDetailPage() {
                           <div>
                             <p className="font-medium text-[#111827]">{item.resources?.name}</p>
                             <p className="text-[10px] text-[#5B6472]">
-                              Kuantiti: {item.quantity} unit
+                              {t("common.quantity")}: {item.quantity} {t("common.units")}
                             </p>
                           </div>
                         </div>
@@ -298,11 +298,11 @@ export default function BookingDetailPage() {
                         <div className="flex items-center gap-2">
                           {isReturned ? (
                             <Badge variant="approved" className="text-[10px]">
-                              {format(new Date(item.returned_at), "d/M HH:mm")} Disahkan Pulang
+                              {format(new Date(item.returned_at), "d/M HH:mm")} {locale === "ms" ? "Disahkan Pulang" : "Return Confirmed"}
                             </Badge>
                           ) : (
                             <Badge variant="pending" className="text-[10px]">
-                              Belum Pulang
+                              {locale === "ms" ? "Belum Pulang" : "Not Returned"}
                             </Badge>
                           )}
 
@@ -315,6 +315,9 @@ export default function BookingDetailPage() {
                               disabled={actionLoading}
                               className="h-6 text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white px-2"
                             >
+                              {actionLoading ? (
+                                <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                              ) : null}
                               {t("booking.confirmReturn")}
                             </Button>
                           )}
@@ -334,7 +337,7 @@ export default function BookingDetailPage() {
             <CardHeader className="pb-3">
               <CardTitle className="text-sm font-semibold flex items-center gap-2">
                 <ShieldCheck className="h-4 w-4 text-[#1B3A8C]" />
-                Status Kelulusan Selari
+                {locale === "ms" ? "Status Kelulusan Selari" : "Parallel Approval Status"}
               </CardTitle>
               <CardDescription className="text-[11px]">
                 {t("booking.dualApprovalNotice")}
@@ -351,7 +354,7 @@ export default function BookingDetailPage() {
                     {getDecisionBadge(roomApproval.decision)}
                   </div>
                   <p className="text-[11px] text-[#5B6472]">
-                    Pelulus: Admin RAC
+                    {t("booking.approver")}: {t("roles.admin")}
                   </p>
                   {roomApproval.note && (
                     <div className="text-[11px] bg-red-50 text-red-900 p-2 rounded border border-red-200">
@@ -371,7 +374,7 @@ export default function BookingDetailPage() {
                     {getDecisionBadge(equipmentApproval.decision)}
                   </div>
                   <p className="text-[11px] text-[#5B6472]">
-                    Pelulus: IT Admin RAC
+                    {t("booking.approver")}: {t("roles.it_admin")}
                   </p>
                   {equipmentApproval.note && (
                     <div className="text-[11px] bg-red-50 text-red-900 p-2 rounded border border-red-200">
@@ -383,9 +386,9 @@ export default function BookingDetailPage() {
 
               {/* Info Pemohon */}
               <div className="pt-2 border-t border-[#E2E5EC] text-[11px] text-[#5B6472]">
-                <p><span className="font-semibold">Pemohon:</span> {booking.profiles?.full_name}</p>
-                <p><span className="font-semibold">Emel:</span> {booking.profiles?.email}</p>
-                <p><span className="font-semibold">Jabatan:</span> {booking.profiles?.department || "-"}</p>
+                <p><span className="font-semibold">{t("common.applicant")}:</span> {booking.profiles?.full_name}</p>
+                <p><span className="font-semibold">{t("adminUsers.email")}:</span> {booking.profiles?.email}</p>
+                <p><span className="font-semibold">{t("adminUsers.dept")}:</span> {booking.profiles?.department || "-"}</p>
               </div>
             </CardContent>
           </Card>

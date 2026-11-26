@@ -86,7 +86,7 @@ export default function BookingsPage() {
             {t("nav.myBookings")}
           </h1>
           <p className="text-xs text-[#5B6472]">
-            Senarai dan status tempahan bilik mesyuarat dan peralatan IT anda.
+            {t("booking.newSubtitle")}
           </p>
         </div>
 
@@ -119,7 +119,7 @@ export default function BookingsPage() {
         <form onSubmit={handleSearchSubmit} className="relative flex-1">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472]" />
           <Input
-            placeholder="Cari tajuk atau no rujukan RAC-..."
+            placeholder={t("common.searchBookingPlaceholder")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-9 h-9 text-xs"
@@ -132,7 +132,7 @@ export default function BookingsPage() {
             onChange={(e) => setStatusFilter(e.target.value)}
             className="h-9 rounded-md border border-[#E2E5EC] bg-white px-2.5 text-xs text-[#111827] focus:outline-none focus:ring-1 focus:ring-[#1B3A8C]"
           >
-            <option value="all">Semua Status</option>
+            <option value="all">{t("common.allStatus")}</option>
             <option value="pending">{t("statuses.pending")}</option>
             <option value="partially_approved">{t("statuses.partially_approved")}</option>
             <option value="approved">{t("statuses.approved")}</option>
@@ -154,14 +154,14 @@ export default function BookingsPage() {
           <CardContent className="flex h-56 flex-col items-center justify-center text-center p-8">
             <BookmarkCheck className="h-10 w-10 text-[#5B6472] mb-2" />
             <p className="font-semibold text-sm text-[#111827]">
-              Tiada Rekod Tempahan
+              {t("common.noBookingsRecord")}
             </p>
             <p className="text-xs text-[#5B6472] mt-1 max-w-sm">
-              Anda belum mempunyai sebarang permohonan tempahan aktif. Buka Kalendar untuk membuat tempahan bilik mesyuarat atau peralatan.
+              {t("common.noBookingsDesc")}
             </p>
             <Link href="/calendar" className="mt-4">
               <Button size="sm" className="bg-[#1B3A8C] hover:bg-[#142A66] text-white text-xs">
-                Buat Tempahan Sekarang
+                {t("common.bookNow")}
               </Button>
             </Link>
           </CardContent>

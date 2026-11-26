@@ -74,7 +74,7 @@ export default function ResourcesPage() {
         </div>
       ) : filtered.length === 0 ? (
         <div className="rounded-lg border border-dashed border-[#E2E5EC] bg-white p-12 text-center text-xs text-[#5B6472]">
-          Tiada sumber dijumpai padan dengan carian.
+          {t("common.noResourcesFound")}
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

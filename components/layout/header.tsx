@@ -138,10 +138,10 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
                   </div>
                   <div className="hidden sm:block text-left">
                     <p className="text-xs font-semibold text-[#111827] leading-none truncate max-w-[120px]">
-                      {user.full_name || "Staf RAC"}
+                      {user.full_name || t("roles.staff")}
                     </p>
                     <p className="text-[10px] text-[#5B6472] leading-none mt-0.5 capitalize">
-                      {user.role === "admin" ? "Admin RAC" : user.role === "it_admin" ? "IT Admin" : "Staf RAC"}
+                      {t(`roles.${user.role || "staff"}`)}
                     </p>
                   </div>
                 </button>
@@ -153,7 +153,7 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
                   <p className="text-[11px] text-[#5B6472] truncate">{user.email}</p>
                   <div className="mt-1 flex items-center gap-1.5">
                     <Badge variant="rac" className="text-[9px] uppercase px-1 py-0">
-                      {user.role === "admin" ? "Admin" : user.role === "it_admin" ? "IT Admin" : "Staff"}
+                      {user.role === "admin" ? t("common.roomAdminBadge") : user.role === "it_admin" ? t("common.itAdminBadge") : t("common.staffBadge")}
                     </Badge>
                     <Badge
                       variant={user.status === "active" ? "approved" : "pending"}
@@ -197,7 +197,7 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
             <div className="space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-[#E2E5EC]">
                 <span className="font-bold text-xs uppercase text-[#1B3A8C]">
-                  Menu Sistem RAC
+                  {t("common.racMenuTitle")}
                 </span>
                 <Button variant="ghost" size="icon" onClick={() => setMobileMenuOpen(false)} className="h-7 w-7">
                   <X className="h-4 w-4" />
@@ -228,7 +228,7 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
 
               {filteredAdmin.length > 0 && (
                 <div className="pt-2 border-t border-[#E2E5EC]">
-                  <p className="px-3 mb-1 text-[10px] font-bold uppercase text-[#5B6472]">Pentadbir</p>
+                  <p className="px-3 mb-1 text-[10px] font-bold uppercase text-[#5B6472]">{t("nav.admin")}</p>
                   <nav className="space-y-1">
                     {filteredAdmin.map((item) => {
                       const Icon = item.icon;
