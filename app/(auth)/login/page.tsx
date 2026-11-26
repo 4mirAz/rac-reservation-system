@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { signInStaff } from "@/actions/auth";
-import { Lock, Mail, AlertCircle, Loader2 } from "lucide-react";
+import { Lock, User, AlertCircle, Loader2 } from "lucide-react";
 
 export default function LoginPage() {
   const { t } = useI18n();
@@ -26,8 +26,19 @@ export default function LoginPage() {
     e.preventDefault();
     setErrorMessage(null);
 
-    // Semakan awal domain @rac.gov.my
-    if (!email.toLowerCase().endsWith("@rac.gov.my")) {
+    const cleanInput = email.trim();
+    if (!cleanInput) {
+      setErrorMessage("Sila masukkan nama pengguna atau emel rasmi.");
+      return;
+    }
+
+    if (!password) {
+      setErrorMessage("Sila masukkan kata laluan anda.");
+      return;
+    }
+
+    // Jika pengguna memasukkan simbol '@', pastikan domain berakhir dengan @rac.gov.my
+    if (cleanInput.includes("@") && !cleanInput.toLowerCase().endsWith("@rac.gov.my")) {
       setErrorMessage(t("auth.emailDomainError"));
       return;
     }
@@ -35,7 +46,7 @@ export default function LoginPage() {
     setIsLoading(true);
 
     try {
-      const result = await signInStaff({ email, password });
+      const result = await signInStaff({ email: cleanInput, password });
       if (!result.success) {
         setErrorMessage(result.error || t("auth.invalidCredentials"));
         setIsLoading(false);
@@ -84,10 +95,14 @@ export default function LoginPage() {
           </CardHeader>
 
           <CardContent className="pt-3">
+            {/* Paparan Ralat Jelas Jika Salah Username / Password */}
             {errorMessage && (
-              <div className="mb-4 flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+              <div
+                role="alert"
+                className="mb-4 flex items-start gap-2.5 rounded-md border border-red-300 bg-red-50 p-3 text-xs text-red-900 shadow-xs"
+              >
                 <AlertCircle className="h-4 w-4 shrink-0 text-red-600 mt-0.5" />
-                <span>{errorMessage}</span>
+                <span className="font-medium leading-relaxed">{errorMessage}</span>
               </div>
             )}
 
@@ -97,16 +112,21 @@ export default function LoginPage() {
                   {t("auth.emailLabel")}
                 </Label>
                 <div className="relative">
-                  <Mail className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472]" />
+                  <User className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472]" />
                   <Input
                     id="email"
-                    type="email"
+                    type="text"
                     placeholder={t("auth.emailPlaceholder")}
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (errorMessage) setErrorMessage(null);
+                    }}
                     required
-                    className="pl-9 h-9 text-xs"
-                    autoComplete="email"
+                    className={`pl-9 h-9 text-xs transition-colors ${
+                      errorMessage ? "border-red-400 focus-visible:ring-red-400 bg-red-50/20" : ""
+                    }`}
+                    autoComplete="username"
                   />
                 </div>
               </div>
@@ -124,9 +144,14 @@ export default function LoginPage() {
                     type="password"
                     placeholder={t("auth.passwordPlaceholder")}
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (errorMessage) setErrorMessage(null);
+                    }}
                     required
-                    className="pl-9 h-9 text-xs"
+                    className={`pl-9 h-9 text-xs transition-colors ${
+                      errorMessage ? "border-red-400 focus-visible:ring-red-400 bg-red-50/20" : ""
+                    }`}
                     autoComplete="current-password"
                   />
                 </div>
@@ -136,7 +161,7 @@ export default function LoginPage() {
                 <Button
                   type="submit"
                   disabled={isLoading}
-                  className="w-full bg-[#1B3A8C] hover:bg-[#142A66] text-white text-xs h-9"
+                  className="w-full bg-[#1B3A8C] hover:bg-[#142A66] text-white text-xs h-9 shadow-sm"
                 >
                   {isLoading ? (
                     <>

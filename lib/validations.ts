@@ -39,10 +39,27 @@ export const signUpSchema = z.object({
 export type SignUpInput = z.infer<typeof signUpSchema>;
 
 /**
+ * Validasi pengenalan log masuk (boleh terima username atau emel @rac.gov.my)
+ */
+export const loginIdentifierSchema = z
+  .string()
+  .min(1, "Sila masukkan nama pengguna atau emel rasmi")
+  .refine(
+    (val) => {
+      const clean = val.trim().toLowerCase();
+      if (!clean.includes("@")) return true;
+      return clean.endsWith("@rac.gov.my");
+    },
+    {
+      message: "Emel mestilah menggunakan domain rasmi @rac.gov.my",
+    }
+  );
+
+/**
  * Skema log masuk
  */
 export const loginSchema = z.object({
-  email: racEmailSchema,
+  email: loginIdentifierSchema,
   password: z
     .string()
     .min(1, "Kata laluan diperlukan"),

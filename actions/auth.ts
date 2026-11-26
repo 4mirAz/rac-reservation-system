@@ -137,7 +137,11 @@ export async function signInStaff(input: LoginInput): Promise<ActionResult<{ use
     }
 
     const { email, password } = validated.data;
-    const cleanEmail = email.trim().toLowerCase();
+    let cleanEmail = email.trim().toLowerCase();
+    // Sekiranya pengguna hanya memasukkan username, lengkapkan automatik dengan domain @rac.gov.my
+    if (!cleanEmail.includes("@")) {
+      cleanEmail = `${cleanEmail}@rac.gov.my`;
+    }
     const supabase = createClient();
 
     // Cuba log masuk
@@ -172,7 +176,7 @@ export async function signInStaff(input: LoginInput): Promise<ActionResult<{ use
     if (error || !data.user) {
       return {
         success: false,
-        error: "Emel atau kata laluan tidak sah.",
+        error: "Nama pengguna / emel atau kata laluan tidak sah. Sila semak semula.",
         code: "INVALID_CREDENTIALS",
       };
     }

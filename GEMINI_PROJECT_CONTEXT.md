@@ -102,7 +102,6 @@ postcss.config.js
 push-to-github.bat
 run.bat
 scripts/bundle-for-gemini.mjs
-scripts/remove-dark-mode.mjs
 start.bat
 supabase/migrations/001_initial_schema.sql
 supabase/migrations/002_fix_rls_recursion.sql
@@ -113,7 +112,7 @@ tsconfig.json
 
 ---
 
-## 3. Source Code Files (79 files)
+## 3. Source Code Files (78 files)
 
 
 ### File: `.agents/skills/anti-ai-slop/SKILL.md`
@@ -350,7 +349,11 @@ export async function signInStaff(input: LoginInput): Promise<ActionResult<{ use
     }
 
     const { email, password } = validated.data;
-    const cleanEmail = email.trim().toLowerCase();
+    let cleanEmail = email.trim().toLowerCase();
+    // Sekiranya pengguna hanya memasukkan username, lengkapkan automatik dengan domain @rac.gov.my
+    if (!cleanEmail.includes("@")) {
+      cleanEmail = `${cleanEmail}@rac.gov.my`;
+    }
     const supabase = createClient();
 
     // Cuba log masuk
@@ -385,7 +388,7 @@ export async function signInStaff(input: LoginInput): Promise<ActionResult<{ use
     if (error || !data.user) {
       return {
         success: false,
-        error: "Emel atau kata laluan tidak sah.",
+        error: "Nama pengguna / emel atau kata laluan tidak sah. Sila semak semula.",
         code: "INVALID_CREDENTIALS",
       };
     }
@@ -2488,7 +2491,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { signInStaff } from "@/actions/auth";
-import { Lock, Mail, AlertCircle, Loader2 } from "lucide-react";
+import { Lock, User, AlertCircle, Loader2 } from "lucide-react";
 
 export default function LoginPage() {
   const { t } = useI18n();
@@ -2503,8 +2506,19 @@ export default function LoginPage() {
     e.preventDefault();
     setErrorMessage(null);
 
-    // Semakan awal domain @rac.gov.my
-    if (!email.toLowerCase().endsWith("@rac.gov.my")) {
+    const cleanInput = email.trim();
+    if (!cleanInput) {
+      setErrorMessage("Sila masukkan nama pengguna atau emel rasmi.");
+      return;
+    }
+
+    if (!password) {
+      setErrorMessage("Sila masukkan kata laluan anda.");
+      return;
+    }
+
+    // Jika pengguna memasukkan simbol '@', pastikan domain berakhir dengan @rac.gov.my
+    if (cleanInput.includes("@") && !cleanInput.toLowerCase().endsWith("@rac.gov.my")) {
       setErrorMessage(t("auth.emailDomainError"));
       return;
     }
@@ -2512,7 +2526,7 @@ export default function LoginPage() {
     setIsLoading(true);
 
     try {
-      const result = await signInStaff({ email, password });
+      const result = await signInStaff({ email: cleanInput, password });
       if (!result.success) {
         setErrorMessage(result.error || t("auth.invalidCredentials"));
         setIsLoading(false);
@@ -2561,10 +2575,14 @@ export default function LoginPage() {
           </CardHeader>
 
           <CardContent className="pt-3">
+            {/* Paparan Ralat Jelas Jika Salah Username / Password */}
             {errorMessage && (
-              <div className="mb-4 flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+              <div
+                role="alert"
+                className="mb-4 flex items-start gap-2.5 rounded-md border border-red-300 bg-red-50 p-3 text-xs text-red-900 shadow-xs"
+              >
                 <AlertCircle className="h-4 w-4 shrink-0 text-red-600 mt-0.5" />
-                <span>{errorMessage}</span>
+                <span className="font-medium leading-relaxed">{errorMessage}</span>
               </div>
             )}
 
@@ -2574,16 +2592,21 @@ export default function LoginPage() {
                   {t("auth.emailLabel")}
                 </Label>
                 <div className="relative">
-                  <Mail className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472]" />
+                  <User className="absolute left-3 top-2.5 h-4 w-4 text-[#5B6472]" />
                   <Input
                     id="email"
-                    type="email"
+                    type="text"
                     placeholder={t("auth.emailPlaceholder")}
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (errorMessage) setErrorMessage(null);
+                    }}
                     required
-                    className="pl-9 h-9 text-xs"
-                    autoComplete="email"
+                    className={`pl-9 h-9 text-xs transition-colors ${
+                      errorMessage ? "border-red-400 focus-visible:ring-red-400 bg-red-50/20" : ""
+                    }`}
+                    autoComplete="username"
                   />
                 </div>
               </div>
@@ -2601,9 +2624,14 @@ export default function LoginPage() {
                     type="password"
                     placeholder={t("auth.passwordPlaceholder")}
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (errorMessage) setErrorMessage(null);
+                    }}
                     required
-                    className="pl-9 h-9 text-xs"
+                    className={`pl-9 h-9 text-xs transition-colors ${
+                      errorMessage ? "border-red-400 focus-visible:ring-red-400 bg-red-50/20" : ""
+                    }`}
                     autoComplete="current-password"
                   />
                 </div>
@@ -2613,7 +2641,7 @@ export default function LoginPage() {
                 <Button
                   type="submit"
                   disabled={isLoading}
-                  className="w-full bg-[#1B3A8C] hover:bg-[#142A66] text-white text-xs h-9"
+                  className="w-full bg-[#1B3A8C] hover:bg-[#142A66] text-white text-xs h-9 shadow-sm"
                 >
                   {isLoading ? (
                     <>
@@ -9593,8 +9621,8 @@ pause
     "loginSubtitle": "RAC Meeting Room & IT Equipment Reservation System",
     "registerTitle": "Register RAC Staff Account",
     "registerSubtitle": "Register using official @rac.gov.my email",
-    "emailLabel": "Official RAC Email",
-    "emailPlaceholder": "name@rac.gov.my",
+    "emailLabel": "RAC Official Username / Email",
+    "emailPlaceholder": "name@rac.gov.my or username (e.g. admin)",
     "passwordLabel": "Password",
     "passwordPlaceholder": "••••••••",
     "confirmPasswordLabel": "Confirm Password",
@@ -9616,8 +9644,8 @@ pause
     "suspendedBadge": "Suspended",
     "activeBadge": "Active",
     "emailVerifySent": "Registration successful. Please check your email to verify your account.",
-    "invalidCredentials": "Invalid email or password.",
-    "emailDomainError": "Email must end with @rac.gov.my",
+    "invalidCredentials": "Invalid username/email or password. Please try again.",
+    "emailDomainError": "Email must end with official domain @rac.gov.my",
     "passwordMismatch": "Password and confirmation do not match.",
     "passwordTooShort": "Password must be at least 6 characters.",
     "requiredField": "This field is required."
@@ -9910,8 +9938,8 @@ export function translate(dict: Dictionary, key: string, fallback?: string): str
     "loginSubtitle": "Sistem Tempahan Bilik Mesyuarat & Peralatan IT RAC",
     "registerTitle": "Daftar Akaun Staff RAC",
     "registerSubtitle": "Daftar menggunakan akaun emel rasmi @rac.gov.my",
-    "emailLabel": "Emel Rasmi RAC",
-    "emailPlaceholder": "nama@rac.gov.my",
+    "emailLabel": "Nama Pengguna / Emel Rasmi RAC",
+    "emailPlaceholder": "nama@rac.gov.my atau username (cth: admin)",
     "passwordLabel": "Kata Laluan",
     "passwordPlaceholder": "••••••••",
     "confirmPasswordLabel": "Sahkan Kata Laluan",
@@ -9933,8 +9961,8 @@ export function translate(dict: Dictionary, key: string, fallback?: string): str
     "suspendedBadge": "Akaun Digantung",
     "activeBadge": "Aktif",
     "emailVerifySent": "Pendaftaran berjaya. Sila semak emel anda untuk pengesahan akaun.",
-    "invalidCredentials": "Emel atau kata laluan tidak sah.",
-    "emailDomainError": "Emel mestilah berakhiran dengan @rac.gov.my",
+    "invalidCredentials": "Nama pengguna / emel atau kata laluan tidak sah. Sila semak semula.",
+    "emailDomainError": "Emel mestilah berakhiran dengan domain rasmi @rac.gov.my",
     "passwordMismatch": "Kata laluan dan pengesahan kata laluan tidak sepadan.",
     "passwordTooShort": "Kata laluan mestilah sekurang-kurangnya 6 aksara.",
     "requiredField": "Ruangan ini wajib diisi."
@@ -10381,10 +10409,27 @@ export const signUpSchema = z.object({
 export type SignUpInput = z.infer<typeof signUpSchema>;
 
 /**
+ * Validasi pengenalan log masuk (boleh terima username atau emel @rac.gov.my)
+ */
+export const loginIdentifierSchema = z
+  .string()
+  .min(1, "Sila masukkan nama pengguna atau emel rasmi")
+  .refine(
+    (val) => {
+      const clean = val.trim().toLowerCase();
+      if (!clean.includes("@")) return true;
+      return clean.endsWith("@rac.gov.my");
+    },
+    {
+      message: "Emel mestilah menggunakan domain rasmi @rac.gov.my",
+    }
+  );
+
+/**
  * Skema log masuk
  */
 export const loginSchema = z.object({
-  email: racEmailSchema,
+  email: loginIdentifierSchema,
   password: z
     .string()
     .min(1, "Kata laluan diperlukan"),
@@ -10704,51 +10749,6 @@ const stats = fs.statSync(outputFile);
 console.log(`Successfully generated ${outputFile}`);
 console.log(`Total files included: ${allFiles.length}`);
 console.log(`Total file size: ${(stats.size / 1024).toFixed(2)} KB`);
-
-```
-
----
-### File: `scripts/remove-dark-mode.mjs`
-
-```javascript
-import fs from 'fs';
-import path from 'path';
-
-const rootDir = process.cwd();
-
-function walk(dir, fileList = []) {
-  const entries = fs.readdirSync(dir, { withFileTypes: true });
-  for (const entry of entries) {
-    if (entry.isDirectory()) {
-      if (['node_modules', '.git', '.next', 'scratch', '.gemini'].includes(entry.name)) continue;
-      walk(path.join(dir, entry.name), fileList);
-    } else if (entry.isFile() && (entry.name.endsWith('.tsx') || entry.name.endsWith('.ts'))) {
-      fileList.push(path.join(dir, entry.name));
-    }
-  }
-  return fileList;
-}
-
-const files = walk(rootDir);
-let modifiedCount = 0;
-
-for (const file of files) {
-  let content = fs.readFileSync(file, 'utf-8');
-  if (content.includes('dark:')) {
-    // Replace dark:something
-    const updated = content
-      .replace(/\s+dark:[^\s"'>`]+/g, '')
-      .replace(/dark:[^\s"'>`]+\s*/g, '');
-
-    if (updated !== content) {
-      fs.writeFileSync(file, updated, 'utf-8');
-      modifiedCount++;
-      console.log(`Cleaned dark classes from: ${path.relative(rootDir, file)}`);
-    }
-  }
-}
-
-console.log(`Finished. Cleaned ${modifiedCount} files.`);
 
 ```
 
