@@ -10,8 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { signInStaff } from "@/actions/auth";
-import { Lock, User, AlertCircle, Loader2 } from "lucide-react";
+import { signInStaff, signInDemoRole } from "@/actions/auth";
+import { Lock, User, AlertCircle, Loader2, Users, ShieldCheck, Laptop } from "lucide-react";
 
 export default function LoginPage() {
   const { t } = useI18n();
@@ -22,6 +22,27 @@ export default function LoginPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [demoLoadingRole, setDemoLoadingRole] = useState<"staff" | "admin" | "it_admin" | null>(null);
+
+  const handleDemoLogin = async (role: "staff" | "admin" | "it_admin") => {
+    setErrorMessage(null);
+    setErrorKey(null);
+    setDemoLoadingRole(role);
+
+    try {
+      const result = await signInDemoRole(role);
+      if (!result.success) {
+        setErrorMessage(result.error || t("errors.general"));
+        setDemoLoadingRole(null);
+        return;
+      }
+      const targetPath = role === "admin" || role === "it_admin" ? "/admin/approvals" : "/calendar";
+      window.location.assign(targetPath);
+    } catch {
+      setErrorKey("errors.general");
+      setDemoLoadingRole(null);
+    }
+  };
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -215,6 +236,96 @@ export default function LoginPage() {
               </Link>
             </p>
           </CardFooter>
+        </Card>
+
+        {/* Panel Demo 1-Klik untuk Menguji Setiap Peranan */}
+        <Card className="mt-4 border border-[#E2E5EC] bg-white shadow-sm">
+          <CardHeader className="pb-2.5 pt-4">
+            <div className="flex items-center justify-between gap-2">
+              <CardTitle className="text-xs font-bold text-[#111827]">
+                {t("demo.title")}
+              </CardTitle>
+              <span className="rounded bg-[#F5A800]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#92400E]">
+                {t("demo.demoBadge")}
+              </span>
+            </div>
+            <CardDescription className="text-[11px] text-[#5B6472]">
+              {t("demo.subtitle")}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2 pb-4">
+            <button
+              type="button"
+              onClick={() => handleDemoLogin("staff")}
+              disabled={isLoading || demoLoadingRole !== null}
+              className="flex w-full items-center justify-between gap-3 rounded-lg border border-[#E2E5EC] bg-white px-3 py-2.5 text-left transition-all hover:border-[#1B3A8C] hover:bg-blue-50/40 active:scale-[0.99] disabled:opacity-60 cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#1B3A8C]/10 text-[#1B3A8C]">
+                  <Users className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-[#111827]">{t("roles.staff")}</p>
+                  <p className="truncate text-[11px] text-[#5B6472]">{t("demo.staffDesc")}</p>
+                </div>
+              </div>
+              {demoLoadingRole === "staff" ? (
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#1B3A8C]" />
+              ) : (
+                <span className="shrink-0 rounded bg-[#1B3A8C] px-2 py-1 text-[10px] font-semibold text-white">
+                  staff1
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleDemoLogin("admin")}
+              disabled={isLoading || demoLoadingRole !== null}
+              className="flex w-full items-center justify-between gap-3 rounded-lg border border-[#E2E5EC] bg-white px-3 py-2.5 text-left transition-all hover:border-[#1B3A8C] hover:bg-blue-50/40 active:scale-[0.99] disabled:opacity-60 cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#F5A800]/20 text-[#92400E]">
+                  <ShieldCheck className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-[#111827]">{t("roles.admin")}</p>
+                  <p className="truncate text-[11px] text-[#5B6472]">{t("demo.adminDesc")}</p>
+                </div>
+              </div>
+              {demoLoadingRole === "admin" ? (
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#1B3A8C]" />
+              ) : (
+                <span className="shrink-0 rounded bg-[#1B3A8C] px-2 py-1 text-[10px] font-semibold text-white">
+                  admin
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleDemoLogin("it_admin")}
+              disabled={isLoading || demoLoadingRole !== null}
+              className="flex w-full items-center justify-between gap-3 rounded-lg border border-[#E2E5EC] bg-white px-3 py-2.5 text-left transition-all hover:border-[#1B3A8C] hover:bg-blue-50/40 active:scale-[0.99] disabled:opacity-60 cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-emerald-100 text-emerald-700">
+                  <Laptop className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-[#111827]">{t("roles.it_admin")}</p>
+                  <p className="truncate text-[11px] text-[#5B6472]">{t("demo.itAdminDesc")}</p>
+                </div>
+              </div>
+              {demoLoadingRole === "it_admin" ? (
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#1B3A8C]" />
+              ) : (
+                <span className="shrink-0 rounded bg-[#1B3A8C] px-2 py-1 text-[10px] font-semibold text-white">
+                  itadmin
+                </span>
+              )}
+            </button>
+          </CardContent>
         </Card>
 
         <p className="mt-3 text-center text-[11px] text-[#5B6472]">

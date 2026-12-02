@@ -331,5 +331,18 @@
     "unauthorized": "Sila log masuk untuk meneruskan.",
     "forbidden": "Anda tidak mempunyai kebenaran untuk halaman ini.",
     "general": "Berlaku masalah pada pelayan. Sila cuba sebentar lagi."
+  },
+  "demo": {
+    "title": "Akses Demo Pantas (1 Klik)",
+    "subtitle": "Cuba aliran kerja setiap peranan tanpa perlu menaip kata laluan",
+    "demoBadge": "MOD DEMO",
+    "switchRole": "Tukar Peranan Demo",
+    "staffDesc": "Buat tempahan bilik/alatan & sertai senarai menunggu",
+    "adminDesc": "Luluskan bilik, urus 10 bilik mesyuarat & aktifkan pengguna",
+    "itAdminDesc": "Luluskan peralatan IT, sahkan pemulangan & urus aset IT",
+    "switching": "Menukar peranan...",
+    "shortStaff": "Staf",
+    "shortAdmin": "Admin",
+    "shortItAdmin": "IT Admin"
   }
 }

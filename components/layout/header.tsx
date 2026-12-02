@@ -17,7 +17,9 @@ import {
   Settings2,
   CheckSquare,
   Users,
-  FileBarChart2
+  FileBarChart2,
+  Loader2,
+  ArrowRightLeft
 } from "lucide-react";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { LanguageToggle } from "./language-toggle";
@@ -30,7 +32,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { signOutStaff } from "@/actions/auth";
+import { signOutStaff, signInDemoRole } from "@/actions/auth";
 
 interface HeaderProps {
   user?: {
@@ -48,12 +50,27 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
   const { t } = useI18n();
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [switchingRole, setSwitchingRole] = useState<"staff" | "admin" | "it_admin" | null>(null);
+  const userRole = user?.role || "staff";
 
   const handleSignOut = async () => {
     await signOutStaff();
   };
 
-  const userRole = user?.role || "staff";
+  const handleSwitchDemoRole = async (targetRole: "staff" | "admin" | "it_admin") => {
+    if (switchingRole || targetRole === userRole) return;
+    setSwitchingRole(targetRole);
+    try {
+      const res = await signInDemoRole(targetRole);
+      if (res.success) {
+        window.location.assign(targetRole === "staff" ? "/calendar" : "/admin/approvals");
+        return;
+      }
+    } catch {
+      // ignore and clear loading state
+    }
+    setSwitchingRole(null);
+  };
 
   // Menu staf vs pentadbir (Pemisahan Peranan)
   const navItems = [
@@ -106,8 +123,42 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
           </span>
         </div>
 
-        {/* Bahagian Kanan: Utiliti & Profil */}
+        {/* Bahagian Kanan: Penukar Demo, Utiliti & Profil */}
         <div className="flex items-center gap-2 sm:gap-3">
+          {user && (
+            <div className="hidden lg:flex items-center gap-1 rounded-md border border-[#E2E5EC] bg-[#F4F5F7] p-0.5">
+              <span className="px-1.5 text-[10px] font-bold tracking-wide text-[#92400E] bg-[#F5A800]/25 rounded py-0.5">
+                DEMO
+              </span>
+              {(["staff", "admin", "it_admin"] as const).map((roleKey) => {
+                const isCurrent = userRole === roleKey;
+                const isSwitchingThis = switchingRole === roleKey;
+                const label =
+                  roleKey === "staff"
+                    ? t("demo.shortStaff")
+                    : roleKey === "admin"
+                    ? t("demo.shortAdmin")
+                    : t("demo.shortItAdmin");
+                return (
+                  <button
+                    key={roleKey}
+                    type="button"
+                    disabled={switchingRole !== null}
+                    onClick={() => handleSwitchDemoRole(roleKey)}
+                    className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold transition-all cursor-pointer disabled:cursor-not-allowed ${
+                      isCurrent
+                        ? "bg-[#1B3A8C] text-white shadow-xs"
+                        : "text-[#5B6472] hover:bg-white hover:text-[#111827]"
+                    }`}
+                  >
+                    {isSwitchingThis && <Loader2 className="h-3 w-3 animate-spin" />}
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           <LanguageToggle />
 
           <Link href="/notifications">
@@ -170,6 +221,39 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
                     <span>{t("nav.profile")}</span>
                   </Link>
                 </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <div className="px-2 py-1.5">
+                  <p className="mb-1.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#5B6472]">
+                    <ArrowRightLeft className="h-3 w-3 text-[#1B3A8C]" />
+                    {t("demo.switchRole")}
+                  </p>
+                  <div className="grid grid-cols-3 gap-1">
+                    {(["staff", "admin", "it_admin"] as const).map((roleKey) => {
+                      const isCurrent = userRole === roleKey;
+                      const label =
+                        roleKey === "staff"
+                          ? t("demo.shortStaff")
+                          : roleKey === "admin"
+                          ? t("demo.shortAdmin")
+                          : t("demo.shortItAdmin");
+                      return (
+                        <button
+                          key={roleKey}
+                          type="button"
+                          disabled={switchingRole !== null}
+                          onClick={() => handleSwitchDemoRole(roleKey)}
+                          className={`rounded px-1.5 py-1 text-[10px] font-semibold transition-colors cursor-pointer ${
+                            isCurrent
+                              ? "bg-[#1B3A8C] text-white"
+                              : "bg-[#F4F5F7] text-[#111827] hover:bg-[#E2E5EC]"
+                          }`}
+                        >
+                          {switchingRole === roleKey ? "..." : label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onClick={handleSignOut}
@@ -254,7 +338,42 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
               )}
             </div>
 
-            <div className="pt-3 border-t border-[#E2E5EC]">
+            <div className="space-y-3 pt-3 border-t border-[#E2E5EC]">
+              {user && (
+                <div>
+                  <p className="mb-1.5 flex items-center gap-1 text-[10px] font-bold uppercase text-[#5B6472]">
+                    <ArrowRightLeft className="h-3 w-3 text-[#1B3A8C]" />
+                    {t("demo.switchRole")}
+                  </p>
+                  <div className="grid grid-cols-3 gap-1">
+                    {(["staff", "admin", "it_admin"] as const).map((roleKey) => {
+                      const isCurrent = userRole === roleKey;
+                      const label =
+                        roleKey === "staff"
+                          ? t("demo.shortStaff")
+                          : roleKey === "admin"
+                          ? t("demo.shortAdmin")
+                          : t("demo.shortItAdmin");
+                      return (
+                        <button
+                          key={roleKey}
+                          type="button"
+                          disabled={switchingRole !== null}
+                          onClick={() => handleSwitchDemoRole(roleKey)}
+                          className={`rounded px-2 py-1.5 text-[11px] font-semibold transition-colors ${
+                            isCurrent
+                              ? "bg-[#1B3A8C] text-white"
+                              : "bg-[#F4F5F7] text-[#111827] hover:bg-[#E2E5EC]"
+                          }`}
+                        >
+                          {switchingRole === roleKey ? "..." : label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               <Button
                 variant="outline"
                 size="sm"

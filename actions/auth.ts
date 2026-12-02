@@ -234,6 +234,159 @@ export async function signInStaff(input: LoginInput): Promise<ActionResult<{ use
   }
 }
 
+const DEMO_ACCOUNTS = {
+  staff: {
+    email: "staff1@rac.gov.my",
+    password: "Staff123!",
+    fullName: "Muhammad Amir (Staf)",
+    department: "Aset & Operasi",
+    phone: "012-3456782",
+    role: "staff" as const,
+  },
+  admin: {
+    email: "admin@rac.gov.my",
+    password: "Admin123!",
+    fullName: "Pentadbir Utama RAC",
+    department: "Pentadbiran & Fasiliti",
+    phone: "012-3456780",
+    role: "admin" as const,
+  },
+  it_admin: {
+    email: "itadmin@rac.gov.my",
+    password: "Itadmin123!",
+    fullName: "Pegawai IT RAC",
+    department: "Teknologi Maklumat",
+    phone: "012-3456781",
+    role: "it_admin" as const,
+  },
+};
+
+/**
+ * 2b. Log Masuk Pantas Demo Mengikut Peranan (signInDemoRole)
+ * Memastikan akaun demo bagi Staff / Admin / IT Admin sentiasa sedia & aktif untuk tujuan ujian
+ */
+export async function signInDemoRole(
+  role: "staff" | "admin" | "it_admin"
+): Promise<ActionResult<{ userId: string; role: string }>> {
+  try {
+    const demo = DEMO_ACCOUNTS[role];
+    if (!demo) {
+      return { success: false, error: "Peranan demo tidak sah.", code: "VALIDATION_ERROR" };
+    }
+
+    const supabase = createClient();
+    const adminSupabase = createAdminClient();
+
+    // Cuba log masuk terus dahulu untuk kelajuan maksimum
+    let { data, error } = await supabase.auth.signInWithPassword({
+      email: demo.email,
+      password: demo.password,
+    });
+
+    // Sekiranya akaun belum wujud / belum disahkan / kata laluan berbeza, sediakan secara automatik
+    if (error || !data.user) {
+      const { data: userList } = await adminSupabase.auth.admin.listUsers();
+      const existing = userList?.users.find(
+        (u) => u.email?.toLowerCase() === demo.email
+      );
+
+      let targetUserId = existing?.id;
+
+      if (!existing) {
+        const { data: created, error: createErr } = await adminSupabase.auth.admin.createUser({
+          email: demo.email,
+          password: demo.password,
+          email_confirm: true,
+          user_metadata: {
+            full_name: demo.fullName,
+            department: demo.department,
+            phone: demo.phone,
+            role: demo.role,
+            status: "active",
+            preferred_language: "ms",
+          },
+        });
+        if (createErr || !created.user) {
+          return {
+            success: false,
+            error: createErr?.message || "Gagal menyediakan akaun demo.",
+            code: "DEMO_SETUP_ERROR",
+          };
+        }
+        targetUserId = created.user.id;
+      } else {
+        await adminSupabase.auth.admin.updateUserById(existing.id, {
+          password: demo.password,
+          email_confirm: true,
+        });
+      }
+
+      if (targetUserId) {
+        await adminSupabase.from("profiles").upsert(
+          {
+            id: targetUserId,
+            full_name: demo.fullName,
+            email: demo.email,
+            department: demo.department,
+            phone: demo.phone,
+            role: demo.role,
+            status: "active",
+            preferred_language: "ms",
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "id" }
+        );
+      }
+
+      const retry = await supabase.auth.signInWithPassword({
+        email: demo.email,
+        password: demo.password,
+      });
+      data = retry.data;
+      error = retry.error;
+    }
+
+    if (error || !data.user) {
+      return {
+        success: false,
+        error: error?.message || "Gagal log masuk ke akaun demo.",
+        code: "AUTH_ERROR",
+      };
+    }
+
+    // Pastikan profil demo kekal aktif dan berperanan tepat walaupun pernah diubah semasa ujian
+    await adminSupabase.from("profiles").upsert(
+      {
+        id: data.user.id,
+        full_name: demo.fullName,
+        email: demo.email,
+        department: demo.department,
+        phone: demo.phone,
+        role: demo.role,
+        status: "active",
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "id" }
+    );
+
+    revalidatePath("/", "layout");
+    return {
+      success: true,
+      data: {
+        userId: data.user.id,
+        role: demo.role,
+      },
+    };
+  } catch (err: any) {
+    console.error("Ralat signInDemoRole:", err);
+    return {
+      success: false,
+      error: "Ralat pelayan semasa log masuk demo.",
+      code: "SERVER_ERROR",
+    };
+  }
+}
+
 /**
  * 3. Log Keluar Staf (signOutStaff)
  */

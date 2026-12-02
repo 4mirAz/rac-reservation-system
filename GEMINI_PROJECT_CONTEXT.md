@@ -446,6 +446,159 @@ export async function signInStaff(input: LoginInput): Promise<ActionResult<{ use
   }
 }
 
+const DEMO_ACCOUNTS = {
+  staff: {
+    email: "staff1@rac.gov.my",
+    password: "Staff123!",
+    fullName: "Muhammad Amir (Staf)",
+    department: "Aset & Operasi",
+    phone: "012-3456782",
+    role: "staff" as const,
+  },
+  admin: {
+    email: "admin@rac.gov.my",
+    password: "Admin123!",
+    fullName: "Pentadbir Utama RAC",
+    department: "Pentadbiran & Fasiliti",
+    phone: "012-3456780",
+    role: "admin" as const,
+  },
+  it_admin: {
+    email: "itadmin@rac.gov.my",
+    password: "Itadmin123!",
+    fullName: "Pegawai IT RAC",
+    department: "Teknologi Maklumat",
+    phone: "012-3456781",
+    role: "it_admin" as const,
+  },
+};
+
+/**
+ * 2b. Log Masuk Pantas Demo Mengikut Peranan (signInDemoRole)
+ * Memastikan akaun demo bagi Staff / Admin / IT Admin sentiasa sedia & aktif untuk tujuan ujian
+ */
+export async function signInDemoRole(
+  role: "staff" | "admin" | "it_admin"
+): Promise<ActionResult<{ userId: string; role: string }>> {
+  try {
+    const demo = DEMO_ACCOUNTS[role];
+    if (!demo) {
+      return { success: false, error: "Peranan demo tidak sah.", code: "VALIDATION_ERROR" };
+    }
+
+    const supabase = createClient();
+    const adminSupabase = createAdminClient();
+
+    // Cuba log masuk terus dahulu untuk kelajuan maksimum
+    let { data, error } = await supabase.auth.signInWithPassword({
+      email: demo.email,
+      password: demo.password,
+    });
+
+    // Sekiranya akaun belum wujud / belum disahkan / kata laluan berbeza, sediakan secara automatik
+    if (error || !data.user) {
+      const { data: userList } = await adminSupabase.auth.admin.listUsers();
+      const existing = userList?.users.find(
+        (u) => u.email?.toLowerCase() === demo.email
+      );
+
+      let targetUserId = existing?.id;
+
+      if (!existing) {
+        const { data: created, error: createErr } = await adminSupabase.auth.admin.createUser({
+          email: demo.email,
+          password: demo.password,
+          email_confirm: true,
+          user_metadata: {
+            full_name: demo.fullName,
+            department: demo.department,
+            phone: demo.phone,
+            role: demo.role,
+            status: "active",
+            preferred_language: "ms",
+          },
+        });
+        if (createErr || !created.user) {
+          return {
+            success: false,
+            error: createErr?.message || "Gagal menyediakan akaun demo.",
+            code: "DEMO_SETUP_ERROR",
+          };
+        }
+        targetUserId = created.user.id;
+      } else {
+        await adminSupabase.auth.admin.updateUserById(existing.id, {
+          password: demo.password,
+          email_confirm: true,
+        });
+      }
+
+      if (targetUserId) {
+        await adminSupabase.from("profiles").upsert(
+          {
+            id: targetUserId,
+            full_name: demo.fullName,
+            email: demo.email,
+            department: demo.department,
+            phone: demo.phone,
+            role: demo.role,
+            status: "active",
+            preferred_language: "ms",
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "id" }
+        );
+      }
+
+      const retry = await supabase.auth.signInWithPassword({
+        email: demo.email,
+        password: demo.password,
+      });
+      data = retry.data;
+      error = retry.error;
+    }
+
+    if (error || !data.user) {
+      return {
+        success: false,
+        error: error?.message || "Gagal log masuk ke akaun demo.",
+        code: "AUTH_ERROR",
+      };
+    }
+
+    // Pastikan profil demo kekal aktif dan berperanan tepat walaupun pernah diubah semasa ujian
+    await adminSupabase.from("profiles").upsert(
+      {
+        id: data.user.id,
+        full_name: demo.fullName,
+        email: demo.email,
+        department: demo.department,
+        phone: demo.phone,
+        role: demo.role,
+        status: "active",
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "id" }
+    );
+
+    revalidatePath("/", "layout");
+    return {
+      success: true,
+      data: {
+        userId: data.user.id,
+        role: demo.role,
+      },
+    };
+  } catch (err: any) {
+    console.error("Ralat signInDemoRole:", err);
+    return {
+      success: false,
+      error: "Ralat pelayan semasa log masuk demo.",
+      code: "SERVER_ERROR",
+    };
+  }
+}
+
 /**
  * 3. Log Keluar Staf (signOutStaff)
  */
@@ -2509,8 +2662,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { signInStaff } from "@/actions/auth";
-import { Lock, User, AlertCircle, Loader2 } from "lucide-react";
+import { signInStaff, signInDemoRole } from "@/actions/auth";
+import { Lock, User, AlertCircle, Loader2, Users, ShieldCheck, Laptop } from "lucide-react";
 
 export default function LoginPage() {
   const { t } = useI18n();
@@ -2521,6 +2674,27 @@ export default function LoginPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [demoLoadingRole, setDemoLoadingRole] = useState<"staff" | "admin" | "it_admin" | null>(null);
+
+  const handleDemoLogin = async (role: "staff" | "admin" | "it_admin") => {
+    setErrorMessage(null);
+    setErrorKey(null);
+    setDemoLoadingRole(role);
+
+    try {
+      const result = await signInDemoRole(role);
+      if (!result.success) {
+        setErrorMessage(result.error || t("errors.general"));
+        setDemoLoadingRole(null);
+        return;
+      }
+      const targetPath = role === "admin" || role === "it_admin" ? "/admin/approvals" : "/calendar";
+      window.location.assign(targetPath);
+    } catch {
+      setErrorKey("errors.general");
+      setDemoLoadingRole(null);
+    }
+  };
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -2714,6 +2888,96 @@ export default function LoginPage() {
               </Link>
             </p>
           </CardFooter>
+        </Card>
+
+        {/* Panel Demo 1-Klik untuk Menguji Setiap Peranan */}
+        <Card className="mt-4 border border-[#E2E5EC] bg-white shadow-sm">
+          <CardHeader className="pb-2.5 pt-4">
+            <div className="flex items-center justify-between gap-2">
+              <CardTitle className="text-xs font-bold text-[#111827]">
+                {t("demo.title")}
+              </CardTitle>
+              <span className="rounded bg-[#F5A800]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#92400E]">
+                {t("demo.demoBadge")}
+              </span>
+            </div>
+            <CardDescription className="text-[11px] text-[#5B6472]">
+              {t("demo.subtitle")}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2 pb-4">
+            <button
+              type="button"
+              onClick={() => handleDemoLogin("staff")}
+              disabled={isLoading || demoLoadingRole !== null}
+              className="flex w-full items-center justify-between gap-3 rounded-lg border border-[#E2E5EC] bg-white px-3 py-2.5 text-left transition-all hover:border-[#1B3A8C] hover:bg-blue-50/40 active:scale-[0.99] disabled:opacity-60 cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#1B3A8C]/10 text-[#1B3A8C]">
+                  <Users className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-[#111827]">{t("roles.staff")}</p>
+                  <p className="truncate text-[11px] text-[#5B6472]">{t("demo.staffDesc")}</p>
+                </div>
+              </div>
+              {demoLoadingRole === "staff" ? (
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#1B3A8C]" />
+              ) : (
+                <span className="shrink-0 rounded bg-[#1B3A8C] px-2 py-1 text-[10px] font-semibold text-white">
+                  staff1
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleDemoLogin("admin")}
+              disabled={isLoading || demoLoadingRole !== null}
+              className="flex w-full items-center justify-between gap-3 rounded-lg border border-[#E2E5EC] bg-white px-3 py-2.5 text-left transition-all hover:border-[#1B3A8C] hover:bg-blue-50/40 active:scale-[0.99] disabled:opacity-60 cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#F5A800]/20 text-[#92400E]">
+                  <ShieldCheck className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-[#111827]">{t("roles.admin")}</p>
+                  <p className="truncate text-[11px] text-[#5B6472]">{t("demo.adminDesc")}</p>
+                </div>
+              </div>
+              {demoLoadingRole === "admin" ? (
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#1B3A8C]" />
+              ) : (
+                <span className="shrink-0 rounded bg-[#1B3A8C] px-2 py-1 text-[10px] font-semibold text-white">
+                  admin
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleDemoLogin("it_admin")}
+              disabled={isLoading || demoLoadingRole !== null}
+              className="flex w-full items-center justify-between gap-3 rounded-lg border border-[#E2E5EC] bg-white px-3 py-2.5 text-left transition-all hover:border-[#1B3A8C] hover:bg-blue-50/40 active:scale-[0.99] disabled:opacity-60 cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-emerald-100 text-emerald-700">
+                  <Laptop className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-[#111827]">{t("roles.it_admin")}</p>
+                  <p className="truncate text-[11px] text-[#5B6472]">{t("demo.itAdminDesc")}</p>
+                </div>
+              </div>
+              {demoLoadingRole === "it_admin" ? (
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#1B3A8C]" />
+              ) : (
+                <span className="shrink-0 rounded bg-[#1B3A8C] px-2 py-1 text-[10px] font-semibold text-white">
+                  itadmin
+                </span>
+              )}
+            </button>
+          </CardContent>
         </Card>
 
         <p className="mt-3 text-center text-[11px] text-[#5B6472]">
@@ -7071,7 +7335,9 @@ import {
   Settings2,
   CheckSquare,
   Users,
-  FileBarChart2
+  FileBarChart2,
+  Loader2,
+  ArrowRightLeft
 } from "lucide-react";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { LanguageToggle } from "./language-toggle";
@@ -7084,7 +7350,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { signOutStaff } from "@/actions/auth";
+import { signOutStaff, signInDemoRole } from "@/actions/auth";
 
 interface HeaderProps {
   user?: {
@@ -7102,12 +7368,27 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
   const { t } = useI18n();
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [switchingRole, setSwitchingRole] = useState<"staff" | "admin" | "it_admin" | null>(null);
+  const userRole = user?.role || "staff";
 
   const handleSignOut = async () => {
     await signOutStaff();
   };
 
-  const userRole = user?.role || "staff";
+  const handleSwitchDemoRole = async (targetRole: "staff" | "admin" | "it_admin") => {
+    if (switchingRole || targetRole === userRole) return;
+    setSwitchingRole(targetRole);
+    try {
+      const res = await signInDemoRole(targetRole);
+      if (res.success) {
+        window.location.assign(targetRole === "staff" ? "/calendar" : "/admin/approvals");
+        return;
+      }
+    } catch {
+      // ignore and clear loading state
+    }
+    setSwitchingRole(null);
+  };
 
   // Menu staf vs pentadbir (Pemisahan Peranan)
   const navItems = [
@@ -7160,8 +7441,42 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
           </span>
         </div>
 
-        {/* Bahagian Kanan: Utiliti & Profil */}
+        {/* Bahagian Kanan: Penukar Demo, Utiliti & Profil */}
         <div className="flex items-center gap-2 sm:gap-3">
+          {user && (
+            <div className="hidden lg:flex items-center gap-1 rounded-md border border-[#E2E5EC] bg-[#F4F5F7] p-0.5">
+              <span className="px-1.5 text-[10px] font-bold tracking-wide text-[#92400E] bg-[#F5A800]/25 rounded py-0.5">
+                DEMO
+              </span>
+              {(["staff", "admin", "it_admin"] as const).map((roleKey) => {
+                const isCurrent = userRole === roleKey;
+                const isSwitchingThis = switchingRole === roleKey;
+                const label =
+                  roleKey === "staff"
+                    ? t("demo.shortStaff")
+                    : roleKey === "admin"
+                    ? t("demo.shortAdmin")
+                    : t("demo.shortItAdmin");
+                return (
+                  <button
+                    key={roleKey}
+                    type="button"
+                    disabled={switchingRole !== null}
+                    onClick={() => handleSwitchDemoRole(roleKey)}
+                    className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold transition-all cursor-pointer disabled:cursor-not-allowed ${
+                      isCurrent
+                        ? "bg-[#1B3A8C] text-white shadow-xs"
+                        : "text-[#5B6472] hover:bg-white hover:text-[#111827]"
+                    }`}
+                  >
+                    {isSwitchingThis && <Loader2 className="h-3 w-3 animate-spin" />}
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           <LanguageToggle />
 
           <Link href="/notifications">
@@ -7224,6 +7539,39 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
                     <span>{t("nav.profile")}</span>
                   </Link>
                 </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <div className="px-2 py-1.5">
+                  <p className="mb-1.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#5B6472]">
+                    <ArrowRightLeft className="h-3 w-3 text-[#1B3A8C]" />
+                    {t("demo.switchRole")}
+                  </p>
+                  <div className="grid grid-cols-3 gap-1">
+                    {(["staff", "admin", "it_admin"] as const).map((roleKey) => {
+                      const isCurrent = userRole === roleKey;
+                      const label =
+                        roleKey === "staff"
+                          ? t("demo.shortStaff")
+                          : roleKey === "admin"
+                          ? t("demo.shortAdmin")
+                          : t("demo.shortItAdmin");
+                      return (
+                        <button
+                          key={roleKey}
+                          type="button"
+                          disabled={switchingRole !== null}
+                          onClick={() => handleSwitchDemoRole(roleKey)}
+                          className={`rounded px-1.5 py-1 text-[10px] font-semibold transition-colors cursor-pointer ${
+                            isCurrent
+                              ? "bg-[#1B3A8C] text-white"
+                              : "bg-[#F4F5F7] text-[#111827] hover:bg-[#E2E5EC]"
+                          }`}
+                        >
+                          {switchingRole === roleKey ? "..." : label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onClick={handleSignOut}
@@ -7308,7 +7656,42 @@ export function Header({ user, unreadCount = 0 }: HeaderProps) {
               )}
             </div>
 
-            <div className="pt-3 border-t border-[#E2E5EC]">
+            <div className="space-y-3 pt-3 border-t border-[#E2E5EC]">
+              {user && (
+                <div>
+                  <p className="mb-1.5 flex items-center gap-1 text-[10px] font-bold uppercase text-[#5B6472]">
+                    <ArrowRightLeft className="h-3 w-3 text-[#1B3A8C]" />
+                    {t("demo.switchRole")}
+                  </p>
+                  <div className="grid grid-cols-3 gap-1">
+                    {(["staff", "admin", "it_admin"] as const).map((roleKey) => {
+                      const isCurrent = userRole === roleKey;
+                      const label =
+                        roleKey === "staff"
+                          ? t("demo.shortStaff")
+                          : roleKey === "admin"
+                          ? t("demo.shortAdmin")
+                          : t("demo.shortItAdmin");
+                      return (
+                        <button
+                          key={roleKey}
+                          type="button"
+                          disabled={switchingRole !== null}
+                          onClick={() => handleSwitchDemoRole(roleKey)}
+                          className={`rounded px-2 py-1.5 text-[11px] font-semibold transition-colors ${
+                            isCurrent
+                              ? "bg-[#1B3A8C] text-white"
+                              : "bg-[#F4F5F7] text-[#111827] hover:bg-[#E2E5EC]"
+                          }`}
+                        >
+                          {switchingRole === roleKey ? "..." : label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               <Button
                 variant="outline"
                 size="sm"
@@ -9954,6 +10337,19 @@ pause
     "unauthorized": "Please log in to continue.",
     "forbidden": "You do not have permission to access this page.",
     "general": "A server error occurred. Please try again later."
+  },
+  "demo": {
+    "title": "Quick Demo Access (1 Click)",
+    "subtitle": "Try each role's workflow instantly without typing credentials",
+    "demoBadge": "DEMO MODE",
+    "switchRole": "Switch Demo Role",
+    "staffDesc": "Book rooms/equipment & join FIFO waiting list",
+    "adminDesc": "Approve rooms, manage 10 meeting rooms & activate users",
+    "itAdminDesc": "Approve IT equipment, confirm returns & manage IT assets",
+    "switching": "Switching role...",
+    "shortStaff": "Staff",
+    "shortAdmin": "Admin",
+    "shortItAdmin": "IT Admin"
   }
 }
 
@@ -10339,6 +10735,19 @@ export function translate(dict: Dictionary, key: string, fallback?: string): str
     "unauthorized": "Sila log masuk untuk meneruskan.",
     "forbidden": "Anda tidak mempunyai kebenaran untuk halaman ini.",
     "general": "Berlaku masalah pada pelayan. Sila cuba sebentar lagi."
+  },
+  "demo": {
+    "title": "Akses Demo Pantas (1 Klik)",
+    "subtitle": "Cuba aliran kerja setiap peranan tanpa perlu menaip kata laluan",
+    "demoBadge": "MOD DEMO",
+    "switchRole": "Tukar Peranan Demo",
+    "staffDesc": "Buat tempahan bilik/alatan & sertai senarai menunggu",
+    "adminDesc": "Luluskan bilik, urus 10 bilik mesyuarat & aktifkan pengguna",
+    "itAdminDesc": "Luluskan peralatan IT, sahkan pemulangan & urus aset IT",
+    "switching": "Menukar peranan...",
+    "shortStaff": "Staf",
+    "shortAdmin": "Admin",
+    "shortItAdmin": "IT Admin"
   }
 }
 

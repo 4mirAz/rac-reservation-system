@@ -331,5 +331,18 @@
     "unauthorized": "Please log in to continue.",
     "forbidden": "You do not have permission to access this page.",
     "general": "A server error occurred. Please try again later."
+  },
+  "demo": {
+    "title": "Quick Demo Access (1 Click)",
+    "subtitle": "Try each role's workflow instantly without typing credentials",
+    "demoBadge": "DEMO MODE",
+    "switchRole": "Switch Demo Role",
+    "staffDesc": "Book rooms/equipment & join FIFO waiting list",
+    "adminDesc": "Approve rooms, manage 10 meeting rooms & activate users",
+    "itAdminDesc": "Approve IT equipment, confirm returns & manage IT assets",
+    "switching": "Switching role...",
+    "shortStaff": "Staff",
+    "shortAdmin": "Admin",
+    "shortItAdmin": "IT Admin"
   }
 }
