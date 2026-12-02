@@ -18,11 +18,11 @@ export default function NotificationsPage() {
   const [notifs, setNotifs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const fetchNotifs = async () => {
-    setLoading(true);
+  const fetchNotifs = async (silent = false) => {
+    if (!silent) setLoading(true);
     const data = await listNotifications();
     setNotifs(data);
-    setLoading(false);
+    if (!silent) setLoading(false);
   };
 
   useEffect(() => {
@@ -30,13 +30,23 @@ export default function NotificationsPage() {
   }, []);
 
   const handleMarkAll = async () => {
-    await markAllNotificationsRead();
-    await fetchNotifs();
+    const prev = [...notifs];
+    setNotifs((items) => items.map((n) => ({ ...n, is_read: true })));
+    const res = await markAllNotificationsRead();
+    if (!res?.success) {
+      setNotifs(prev);
+    }
   };
 
   const handleMarkOne = async (id: string) => {
-    await markNotificationRead(id);
-    await fetchNotifs();
+    const prev = [...notifs];
+    setNotifs((items) =>
+      items.map((n) => (n.id === id ? { ...n, is_read: true } : n))
+    );
+    const res = await markNotificationRead(id);
+    if (!res?.success) {
+      setNotifs(prev);
+    }
   };
 
   return (

@@ -3055,22 +3055,22 @@ export default function AdminApprovalsPage() {
   const [approvingKey, setApprovingKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
-  const fetchApprovals = async () => {
-    setLoading(true);
-    const data = await getPendingApprovals();
-    setApprovals(data);
-
-    const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) {
-      const { data: p } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-      if (p?.role) setUserRole(p.role);
-    }
-    setLoading(false);
-  };
-
   useEffect(() => {
-    fetchApprovals();
+    async function init() {
+      setLoading(true);
+      const supabase = createClient();
+      const [data, { data: { user } }] = await Promise.all([
+        getPendingApprovals(),
+        supabase.auth.getUser(),
+      ]);
+      setApprovals(data);
+      if (user) {
+        const { data: p } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+        if (p?.role) setUserRole(p.role);
+      }
+      setLoading(false);
+    }
+    init();
   }, []);
 
   const handleApprove = async (bookingId: string, part: "room" | "equipment") => {
@@ -3090,8 +3090,7 @@ export default function AdminApprovalsPage() {
 
     if (res.success) {
       setFeedback({ type: "success", message: t("approvals.approvedSuccess") });
-      const freshData = await getPendingApprovals();
-      setApprovals(freshData);
+      getPendingApprovals().then(setApprovals);
     } else {
       setApprovals(prevApprovals);
       setFeedback({ type: "error", message: res.error || t("errors.general") });
@@ -3129,8 +3128,7 @@ export default function AdminApprovalsPage() {
     if (res.success) {
       setFeedback({ type: "success", message: t("approvals.rejectedSuccess") });
       setRejectNote("");
-      const freshData = await getPendingApprovals();
-      setApprovals(freshData);
+      getPendingApprovals().then(setApprovals);
     } else {
       setApprovals(prevApprovals);
       setFeedback({ type: "error", message: res.error || t("errors.general") });
@@ -3396,26 +3394,31 @@ export default function AdminResourcesPage() {
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const fetchResources = async () => {
-    setLoading(true);
+  const fetchResources = async (silent = false) => {
+    if (!silent) setLoading(true);
     const data = await listResources();
     setResources(data);
-
-    const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) {
-      const { data: p } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-      if (p?.role) {
-        setUserRole(p.role);
-        // Default jenis borang ikut peranan
-        if (p.role === "it_admin") setType("equipment");
-      }
-    }
-    setLoading(false);
+    if (!silent) setLoading(false);
   };
 
   useEffect(() => {
-    fetchResources();
+    async function init() {
+      const supabase = createClient();
+      const [data, { data: { user } }] = await Promise.all([
+        listResources(),
+        supabase.auth.getUser(),
+      ]);
+      setResources(data);
+      if (user) {
+        const { data: p } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+        if (p?.role) {
+          setUserRole(p.role);
+          if (p.role === "it_admin") setType("equipment");
+        }
+      }
+      setLoading(false);
+    }
+    init();
   }, []);
 
   const handleOpenAdd = () => {
@@ -3467,11 +3470,16 @@ export default function AdminResourcesPage() {
     }
 
     if (res.success) {
-      setFeedback({ type: "success", message: editingId ? "Sumber berjaya dikemaskini!" : "Sumber berjaya ditambah!" });
+      setFeedback({ type: "success", message: editingId ? t("profile.updateSuccess") : t("common.success") });
+      if (editingId) {
+        setResources((prev) =>
+          prev.map((r) => (r.id === editingId ? { ...r, ...payload } : r))
+        );
+      }
       setIsModalOpen(false);
-      await fetchResources();
+      fetchResources(true);
     } else {
-      setFeedback({ type: "error", message: res.error || "Ralat memproses sumber." });
+      setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
     setSubmitting(false);
   };
@@ -3479,12 +3487,17 @@ export default function AdminResourcesPage() {
   const handleDelete = async (id: string) => {
     if (!confirm(t("resource.deleteConfirm"))) return;
     setFeedback(null);
+    const prev = [...resources];
+    setResources((list) =>
+      list.map((r) => (r.id === id ? { ...r, status: "inactive" } : r))
+    );
     const res = await deleteResource(id);
     if (res.success) {
-      setFeedback({ type: "success", message: "Sumber telah dinyahaktifkan." });
-      await fetchResources();
+      setFeedback({ type: "success", message: t("common.success") });
+      fetchResources(true);
     } else {
-      setFeedback({ type: "error", message: res.error || "Gagal memadam sumber." });
+      setResources(prev);
+      setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
   };
 
@@ -3793,19 +3806,23 @@ export default function AdminUsersPage() {
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
-  const fetchUsers = async () => {
-    setLoading(true);
+  const fetchUsers = async (silent = false) => {
+    if (!silent) setLoading(true);
     const list = await getUsersList();
     setUsers(list);
-    setLoading(false);
+    if (!silent) setLoading(false);
   };
 
   useEffect(() => {
     async function init() {
       const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
+      const [{ data: { user } }, list] = await Promise.all([
+        supabase.auth.getUser(),
+        getUsersList(),
+      ]);
       if (user) setCurrentUserId(user.id);
-      fetchUsers();
+      setUsers(list);
+      setLoading(false);
     }
     init();
   }, []);
@@ -3813,12 +3830,17 @@ export default function AdminUsersPage() {
   const handleActivate = async (userId: string) => {
     setProcessingId(userId);
     setFeedback(null);
+    const prev = [...users];
+    setUsers((list) =>
+      list.map((u) => (u.id === userId ? { ...u, status: "active" } : u))
+    );
     const res = await activateUser(userId);
     if (res.success) {
       setFeedback({ type: "success", message: t("adminUsers.activationSuccess") });
-      await fetchUsers();
+      fetchUsers(true);
     } else {
-      setFeedback({ type: "error", message: res.error || "Gagal mengaktifkan akaun" });
+      setUsers(prev);
+      setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
     setProcessingId(null);
   };
@@ -3826,6 +3848,10 @@ export default function AdminUsersPage() {
   const handleRoleChange = async (userId: string, newRole: "staff" | "admin" | "it_admin", currentStatus: "pending" | "active" | "suspended") => {
     setProcessingId(userId);
     setFeedback(null);
+    const prev = [...users];
+    setUsers((list) =>
+      list.map((u) => (u.id === userId ? { ...u, role: newRole } : u))
+    );
     const res = await updateUserStatusAndRole({
       userId,
       role: newRole,
@@ -3833,9 +3859,10 @@ export default function AdminUsersPage() {
     });
     if (res.success) {
       setFeedback({ type: "success", message: t("adminUsers.roleSuccess") });
-      await fetchUsers();
+      fetchUsers(true);
     } else {
-      setFeedback({ type: "error", message: res.error || "Gagal mengemaskini peranan" });
+      setUsers(prev);
+      setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
     setProcessingId(null);
   };
@@ -3843,16 +3870,21 @@ export default function AdminUsersPage() {
   const handleStatusChange = async (userId: string, newStatus: "pending" | "active" | "suspended", currentRole: "staff" | "admin" | "it_admin") => {
     setProcessingId(userId);
     setFeedback(null);
+    const prev = [...users];
+    setUsers((list) =>
+      list.map((u) => (u.id === userId ? { ...u, status: newStatus } : u))
+    );
     const res = await updateUserStatusAndRole({
       userId,
       role: currentRole,
       status: newStatus,
     });
     if (res.success) {
-      setFeedback({ type: "success", message: "Status akaun berjaya dikemaskini." });
-      await fetchUsers();
+      setFeedback({ type: "success", message: t("profile.updateSuccess") });
+      fetchUsers(true);
     } else {
-      setFeedback({ type: "error", message: res.error || "Gagal mengemaskini status" });
+      setUsers(prev);
+      setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
     setProcessingId(null);
   };
@@ -4104,22 +4136,29 @@ export default function BookingDetailPage() {
   const [actionLoading, setActionLoading] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
-  const fetchDetail = async () => {
-    setLoading(true);
+  const fetchDetail = async (silent = false) => {
+    if (!silent) setLoading(true);
     const data = await getBookingDetail(bookingId);
     setBooking(data);
-
-    const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) {
-      const { data: p } = await supabase.from("profiles").select("*").eq("id", user.id).single();
-      setCurrentProfile(p);
-    }
-    setLoading(false);
+    if (!silent) setLoading(false);
   };
 
   useEffect(() => {
-    fetchDetail();
+    async function init() {
+      setLoading(true);
+      const supabase = createClient();
+      const [data, { data: { user } }] = await Promise.all([
+        getBookingDetail(bookingId),
+        supabase.auth.getUser(),
+      ]);
+      setBooking(data);
+      if (user) {
+        const { data: p } = await supabase.from("profiles").select("*").eq("id", user.id).single();
+        setCurrentProfile(p);
+      }
+      setLoading(false);
+    }
+    init();
   }, [bookingId]);
 
   if (loading) {
@@ -4168,13 +4207,19 @@ export default function BookingDetailPage() {
     if (res.success) {
       if (res.data?.direct) {
         setFeedback({ type: "success", message: t("booking.cancelDirectSuccess") });
+        setBooking((prev: any) => (prev ? { ...prev, status: "cancelled" } : prev));
       } else {
         setFeedback({ type: "success", message: t("booking.cancelRequestedSuccess") });
+        setBooking((prev: any) =>
+          prev
+            ? { ...prev, cancel_requested_at: new Date().toISOString(), cancel_request_reason: cancelReason }
+            : prev
+        );
       }
       setIsCancelModalOpen(false);
-      await fetchDetail();
+      fetchDetail(true);
     } else {
-      setFeedback({ type: "error", message: res.error || "Gagal membatalkan tempahan" });
+      setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
     setActionLoading(false);
   };
@@ -4182,12 +4227,24 @@ export default function BookingDetailPage() {
   const handleConfirmReturn = async (itemId: string) => {
     setActionLoading(true);
     setFeedback(null);
+    const prevBooking = booking;
+    setBooking((prev: any) =>
+      prev
+        ? {
+            ...prev,
+            booking_items: prev.booking_items?.map((item: any) =>
+              item.id === itemId ? { ...item, returned_at: new Date().toISOString() } : item
+            ),
+          }
+        : prev
+    );
     const res = await confirmReturn(itemId);
     if (res.success) {
       setFeedback({ type: "success", message: t("booking.returnConfirmedSuccess") });
-      await fetchDetail();
+      fetchDetail(true);
     } else {
-      setFeedback({ type: "error", message: res.error || "Ralat mengesahkan pemulangan" });
+      setBooking(prevBooking);
+      setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
     setActionLoading(false);
   };
@@ -4541,40 +4598,56 @@ export default function BookingsPage() {
 
   const [bookings, setBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [statusFilter, setStatusFilter] = useState("all");
   const [search, setSearch] = useState("");
+  const roleCheckedRef = React.useRef(false);
 
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
-  const fetchBookings = async () => {
-    setLoading(true);
+  const fetchBookings = async (silent = false) => {
+    if (!silent) setLoading(true);
+    else setRefreshing(true);
     const data = await getMyBookings({
       status: statusFilter,
       search: search || undefined,
     });
     setBookings(data);
     setLoading(false);
+    setRefreshing(false);
   };
 
   useEffect(() => {
-    async function checkRole() {
-      const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-        if (profile?.role === "admin" || profile?.role === "it_admin") {
-          router.replace("/admin/approvals");
-          return;
+    async function init() {
+      if (!roleCheckedRef.current) {
+        const supabase = createClient();
+        const [{ data: { user } }, data] = await Promise.all([
+          supabase.auth.getUser(),
+          getMyBookings({
+            status: statusFilter,
+            search: search || undefined,
+          }),
+        ]);
+        if (user) {
+          const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+          if (profile?.role === "admin" || profile?.role === "it_admin") {
+            router.replace("/admin/approvals");
+            return;
+          }
         }
+        roleCheckedRef.current = true;
+        setBookings(data);
+        setLoading(false);
+      } else {
+        fetchBookings(true);
       }
-      fetchBookings();
     }
-    checkRole();
+    init();
   }, [statusFilter]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    fetchBookings();
+    fetchBookings(bookings.length > 0);
   };
 
   const getStatusBadge = (status: string) => {
@@ -4647,6 +4720,7 @@ export default function BookingsPage() {
         </form>
 
         <div className="flex items-center gap-2">
+          {refreshing && <Loader2 className="h-4 w-4 animate-spin text-[#1B3A8C]" />}
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
@@ -4687,7 +4761,7 @@ export default function BookingsPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="space-y-3">
+        <div className={`space-y-3 transition-opacity ${refreshing ? "opacity-60" : "opacity-100"}`}>
           {bookings.map((b) => {
             const start = new Date(b.start_at);
             const end = new Date(b.end_at);
@@ -4796,10 +4870,11 @@ export default function CalendarPage() {
   useEffect(() => {
     async function loadData() {
       setLoading(true);
-      const res = await listResources();
-
       const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
+      const [res, { data: { user } }] = await Promise.all([
+        listResources(),
+        supabase.auth.getUser(),
+      ]);
       let userProfile: any = null;
 
       if (user) {
@@ -4935,8 +5010,10 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const profile = await getCurrentProfile();
-  const unreadCount = await getUnreadNotificationCount();
+  const [profile, unreadCount] = await Promise.all([
+    getCurrentProfile(),
+    getUnreadNotificationCount(),
+  ]);
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F4F5F7]">
@@ -4987,11 +5064,11 @@ export default function NotificationsPage() {
   const [notifs, setNotifs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const fetchNotifs = async () => {
-    setLoading(true);
+  const fetchNotifs = async (silent = false) => {
+    if (!silent) setLoading(true);
     const data = await listNotifications();
     setNotifs(data);
-    setLoading(false);
+    if (!silent) setLoading(false);
   };
 
   useEffect(() => {
@@ -4999,13 +5076,23 @@ export default function NotificationsPage() {
   }, []);
 
   const handleMarkAll = async () => {
-    await markAllNotificationsRead();
-    await fetchNotifs();
+    const prev = [...notifs];
+    setNotifs((items) => items.map((n) => ({ ...n, is_read: true })));
+    const res = await markAllNotificationsRead();
+    if (!res?.success) {
+      setNotifs(prev);
+    }
   };
 
   const handleMarkOne = async (id: string) => {
-    await markNotificationRead(id);
-    await fetchNotifs();
+    const prev = [...notifs];
+    setNotifs((items) =>
+      items.map((n) => (n.id === id ? { ...n, is_read: true } : n))
+    );
+    const res = await markNotificationRead(id);
+    if (!res?.success) {
+      setNotifs(prev);
+    }
   };
 
   return (
@@ -5728,17 +5815,20 @@ export default function WaitingListPage() {
   const [actionItemId, setActionItemId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
-  const fetchWaiting = async () => {
-    setLoading(true);
+  const fetchWaiting = async (silent = false) => {
+    if (!silent) setLoading(true);
     const data = await getMyWaitingList();
     setWaitingItems(data);
-    setLoading(false);
+    if (!silent) setLoading(false);
   };
 
   useEffect(() => {
-    async function checkRole() {
+    async function init() {
       const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
+      const [{ data: { user } }, data] = await Promise.all([
+        supabase.auth.getUser(),
+        getMyWaitingList(),
+      ]);
       if (user) {
         const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
         if (profile?.role === "admin" || profile?.role === "it_admin") {
@@ -5746,19 +5836,25 @@ export default function WaitingListPage() {
           return;
         }
       }
-      fetchWaiting();
+      setWaitingItems(data);
+      setLoading(false);
     }
-    checkRole();
+    init();
   }, []);
 
   const handleClaim = async (id: string) => {
     setActionItemId(id);
     setFeedback(null);
+    const prev = [...waitingItems];
+    setWaitingItems((list) =>
+      list.map((item) => (item.id === id ? { ...item, status: "claimed" } : item))
+    );
     const res = await claimWaitingList(id);
     if (res.success) {
       setFeedback({ type: "success", message: t("waitingList.claimedSuccess") });
-      await fetchWaiting();
+      fetchWaiting(true);
     } else {
+      setWaitingItems(prev);
       setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
     setActionItemId(null);
@@ -5767,11 +5863,13 @@ export default function WaitingListPage() {
   const handleLeave = async (id: string) => {
     setActionItemId(id);
     setFeedback(null);
+    const prev = [...waitingItems];
+    setWaitingItems((list) => list.filter((item) => item.id !== id));
     const res = await leaveWaitingList(id);
     if (res.success) {
       setFeedback({ type: "success", message: locale === "ms" ? "Anda telah keluar dari senarai menunggu." : "You have left the waiting list." });
-      await fetchWaiting();
     } else {
+      setWaitingItems(prev);
       setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
     setActionItemId(null);

@@ -46,22 +46,29 @@ export default function BookingDetailPage() {
   const [actionLoading, setActionLoading] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
-  const fetchDetail = async () => {
-    setLoading(true);
+  const fetchDetail = async (silent = false) => {
+    if (!silent) setLoading(true);
     const data = await getBookingDetail(bookingId);
     setBooking(data);
-
-    const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) {
-      const { data: p } = await supabase.from("profiles").select("*").eq("id", user.id).single();
-      setCurrentProfile(p);
-    }
-    setLoading(false);
+    if (!silent) setLoading(false);
   };
 
   useEffect(() => {
-    fetchDetail();
+    async function init() {
+      setLoading(true);
+      const supabase = createClient();
+      const [data, { data: { user } }] = await Promise.all([
+        getBookingDetail(bookingId),
+        supabase.auth.getUser(),
+      ]);
+      setBooking(data);
+      if (user) {
+        const { data: p } = await supabase.from("profiles").select("*").eq("id", user.id).single();
+        setCurrentProfile(p);
+      }
+      setLoading(false);
+    }
+    init();
   }, [bookingId]);
 
   if (loading) {
@@ -110,13 +117,19 @@ export default function BookingDetailPage() {
     if (res.success) {
       if (res.data?.direct) {
         setFeedback({ type: "success", message: t("booking.cancelDirectSuccess") });
+        setBooking((prev: any) => (prev ? { ...prev, status: "cancelled" } : prev));
       } else {
         setFeedback({ type: "success", message: t("booking.cancelRequestedSuccess") });
+        setBooking((prev: any) =>
+          prev
+            ? { ...prev, cancel_requested_at: new Date().toISOString(), cancel_request_reason: cancelReason }
+            : prev
+        );
       }
       setIsCancelModalOpen(false);
-      await fetchDetail();
+      fetchDetail(true);
     } else {
-      setFeedback({ type: "error", message: res.error || "Gagal membatalkan tempahan" });
+      setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
     setActionLoading(false);
   };
@@ -124,12 +137,24 @@ export default function BookingDetailPage() {
   const handleConfirmReturn = async (itemId: string) => {
     setActionLoading(true);
     setFeedback(null);
+    const prevBooking = booking;
+    setBooking((prev: any) =>
+      prev
+        ? {
+            ...prev,
+            booking_items: prev.booking_items?.map((item: any) =>
+              item.id === itemId ? { ...item, returned_at: new Date().toISOString() } : item
+            ),
+          }
+        : prev
+    );
     const res = await confirmReturn(itemId);
     if (res.success) {
       setFeedback({ type: "success", message: t("booking.returnConfirmedSuccess") });
-      await fetchDetail();
+      fetchDetail(true);
     } else {
-      setFeedback({ type: "error", message: res.error || "Ralat mengesahkan pemulangan" });
+      setBooking(prevBooking);
+      setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
     setActionLoading(false);
   };

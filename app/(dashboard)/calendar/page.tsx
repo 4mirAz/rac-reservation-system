@@ -25,10 +25,11 @@ export default function CalendarPage() {
   useEffect(() => {
     async function loadData() {
       setLoading(true);
-      const res = await listResources();
-
       const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
+      const [res, { data: { user } }] = await Promise.all([
+        listResources(),
+        supabase.auth.getUser(),
+      ]);
       let userProfile: any = null;
 
       if (user) {

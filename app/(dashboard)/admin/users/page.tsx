@@ -23,19 +23,23 @@ export default function AdminUsersPage() {
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
-  const fetchUsers = async () => {
-    setLoading(true);
+  const fetchUsers = async (silent = false) => {
+    if (!silent) setLoading(true);
     const list = await getUsersList();
     setUsers(list);
-    setLoading(false);
+    if (!silent) setLoading(false);
   };
 
   useEffect(() => {
     async function init() {
       const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
+      const [{ data: { user } }, list] = await Promise.all([
+        supabase.auth.getUser(),
+        getUsersList(),
+      ]);
       if (user) setCurrentUserId(user.id);
-      fetchUsers();
+      setUsers(list);
+      setLoading(false);
     }
     init();
   }, []);
@@ -43,12 +47,17 @@ export default function AdminUsersPage() {
   const handleActivate = async (userId: string) => {
     setProcessingId(userId);
     setFeedback(null);
+    const prev = [...users];
+    setUsers((list) =>
+      list.map((u) => (u.id === userId ? { ...u, status: "active" } : u))
+    );
     const res = await activateUser(userId);
     if (res.success) {
       setFeedback({ type: "success", message: t("adminUsers.activationSuccess") });
-      await fetchUsers();
+      fetchUsers(true);
     } else {
-      setFeedback({ type: "error", message: res.error || "Gagal mengaktifkan akaun" });
+      setUsers(prev);
+      setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
     setProcessingId(null);
   };
@@ -56,6 +65,10 @@ export default function AdminUsersPage() {
   const handleRoleChange = async (userId: string, newRole: "staff" | "admin" | "it_admin", currentStatus: "pending" | "active" | "suspended") => {
     setProcessingId(userId);
     setFeedback(null);
+    const prev = [...users];
+    setUsers((list) =>
+      list.map((u) => (u.id === userId ? { ...u, role: newRole } : u))
+    );
     const res = await updateUserStatusAndRole({
       userId,
       role: newRole,
@@ -63,9 +76,10 @@ export default function AdminUsersPage() {
     });
     if (res.success) {
       setFeedback({ type: "success", message: t("adminUsers.roleSuccess") });
-      await fetchUsers();
+      fetchUsers(true);
     } else {
-      setFeedback({ type: "error", message: res.error || "Gagal mengemaskini peranan" });
+      setUsers(prev);
+      setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
     setProcessingId(null);
   };
@@ -73,16 +87,21 @@ export default function AdminUsersPage() {
   const handleStatusChange = async (userId: string, newStatus: "pending" | "active" | "suspended", currentRole: "staff" | "admin" | "it_admin") => {
     setProcessingId(userId);
     setFeedback(null);
+    const prev = [...users];
+    setUsers((list) =>
+      list.map((u) => (u.id === userId ? { ...u, status: newStatus } : u))
+    );
     const res = await updateUserStatusAndRole({
       userId,
       role: currentRole,
       status: newStatus,
     });
     if (res.success) {
-      setFeedback({ type: "success", message: "Status akaun berjaya dikemaskini." });
-      await fetchUsers();
+      setFeedback({ type: "success", message: t("profile.updateSuccess") });
+      fetchUsers(true);
     } else {
-      setFeedback({ type: "error", message: res.error || "Gagal mengemaskini status" });
+      setUsers(prev);
+      setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
     setProcessingId(null);
   };

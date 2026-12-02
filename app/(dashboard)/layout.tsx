@@ -9,8 +9,10 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const profile = await getCurrentProfile();
-  const unreadCount = await getUnreadNotificationCount();
+  const [profile, unreadCount] = await Promise.all([
+    getCurrentProfile(),
+    getUnreadNotificationCount(),
+  ]);
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F4F5F7]">

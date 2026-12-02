@@ -23,17 +23,20 @@ export default function WaitingListPage() {
   const [actionItemId, setActionItemId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
-  const fetchWaiting = async () => {
-    setLoading(true);
+  const fetchWaiting = async (silent = false) => {
+    if (!silent) setLoading(true);
     const data = await getMyWaitingList();
     setWaitingItems(data);
-    setLoading(false);
+    if (!silent) setLoading(false);
   };
 
   useEffect(() => {
-    async function checkRole() {
+    async function init() {
       const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
+      const [{ data: { user } }, data] = await Promise.all([
+        supabase.auth.getUser(),
+        getMyWaitingList(),
+      ]);
       if (user) {
         const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
         if (profile?.role === "admin" || profile?.role === "it_admin") {
@@ -41,19 +44,25 @@ export default function WaitingListPage() {
           return;
         }
       }
-      fetchWaiting();
+      setWaitingItems(data);
+      setLoading(false);
     }
-    checkRole();
+    init();
   }, []);
 
   const handleClaim = async (id: string) => {
     setActionItemId(id);
     setFeedback(null);
+    const prev = [...waitingItems];
+    setWaitingItems((list) =>
+      list.map((item) => (item.id === id ? { ...item, status: "claimed" } : item))
+    );
     const res = await claimWaitingList(id);
     if (res.success) {
       setFeedback({ type: "success", message: t("waitingList.claimedSuccess") });
-      await fetchWaiting();
+      fetchWaiting(true);
     } else {
+      setWaitingItems(prev);
       setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
     setActionItemId(null);
@@ -62,11 +71,13 @@ export default function WaitingListPage() {
   const handleLeave = async (id: string) => {
     setActionItemId(id);
     setFeedback(null);
+    const prev = [...waitingItems];
+    setWaitingItems((list) => list.filter((item) => item.id !== id));
     const res = await leaveWaitingList(id);
     if (res.success) {
       setFeedback({ type: "success", message: locale === "ms" ? "Anda telah keluar dari senarai menunggu." : "You have left the waiting list." });
-      await fetchWaiting();
     } else {
+      setWaitingItems(prev);
       setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
     setActionItemId(null);

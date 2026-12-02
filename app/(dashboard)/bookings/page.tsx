@@ -21,40 +21,56 @@ export default function BookingsPage() {
 
   const [bookings, setBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [statusFilter, setStatusFilter] = useState("all");
   const [search, setSearch] = useState("");
+  const roleCheckedRef = React.useRef(false);
 
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
-  const fetchBookings = async () => {
-    setLoading(true);
+  const fetchBookings = async (silent = false) => {
+    if (!silent) setLoading(true);
+    else setRefreshing(true);
     const data = await getMyBookings({
       status: statusFilter,
       search: search || undefined,
     });
     setBookings(data);
     setLoading(false);
+    setRefreshing(false);
   };
 
   useEffect(() => {
-    async function checkRole() {
-      const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-        if (profile?.role === "admin" || profile?.role === "it_admin") {
-          router.replace("/admin/approvals");
-          return;
+    async function init() {
+      if (!roleCheckedRef.current) {
+        const supabase = createClient();
+        const [{ data: { user } }, data] = await Promise.all([
+          supabase.auth.getUser(),
+          getMyBookings({
+            status: statusFilter,
+            search: search || undefined,
+          }),
+        ]);
+        if (user) {
+          const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+          if (profile?.role === "admin" || profile?.role === "it_admin") {
+            router.replace("/admin/approvals");
+            return;
+          }
         }
+        roleCheckedRef.current = true;
+        setBookings(data);
+        setLoading(false);
+      } else {
+        fetchBookings(true);
       }
-      fetchBookings();
     }
-    checkRole();
+    init();
   }, [statusFilter]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    fetchBookings();
+    fetchBookings(bookings.length > 0);
   };
 
   const getStatusBadge = (status: string) => {
@@ -127,6 +143,7 @@ export default function BookingsPage() {
         </form>
 
         <div className="flex items-center gap-2">
+          {refreshing && <Loader2 className="h-4 w-4 animate-spin text-[#1B3A8C]" />}
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
@@ -167,7 +184,7 @@ export default function BookingsPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="space-y-3">
+        <div className={`space-y-3 transition-opacity ${refreshing ? "opacity-60" : "opacity-100"}`}>
           {bookings.map((b) => {
             const start = new Date(b.start_at);
             const end = new Date(b.end_at);

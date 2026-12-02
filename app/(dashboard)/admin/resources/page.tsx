@@ -33,26 +33,31 @@ export default function AdminResourcesPage() {
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const fetchResources = async () => {
-    setLoading(true);
+  const fetchResources = async (silent = false) => {
+    if (!silent) setLoading(true);
     const data = await listResources();
     setResources(data);
-
-    const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) {
-      const { data: p } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-      if (p?.role) {
-        setUserRole(p.role);
-        // Default jenis borang ikut peranan
-        if (p.role === "it_admin") setType("equipment");
-      }
-    }
-    setLoading(false);
+    if (!silent) setLoading(false);
   };
 
   useEffect(() => {
-    fetchResources();
+    async function init() {
+      const supabase = createClient();
+      const [data, { data: { user } }] = await Promise.all([
+        listResources(),
+        supabase.auth.getUser(),
+      ]);
+      setResources(data);
+      if (user) {
+        const { data: p } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+        if (p?.role) {
+          setUserRole(p.role);
+          if (p.role === "it_admin") setType("equipment");
+        }
+      }
+      setLoading(false);
+    }
+    init();
   }, []);
 
   const handleOpenAdd = () => {
@@ -104,11 +109,16 @@ export default function AdminResourcesPage() {
     }
 
     if (res.success) {
-      setFeedback({ type: "success", message: editingId ? "Sumber berjaya dikemaskini!" : "Sumber berjaya ditambah!" });
+      setFeedback({ type: "success", message: editingId ? t("profile.updateSuccess") : t("common.success") });
+      if (editingId) {
+        setResources((prev) =>
+          prev.map((r) => (r.id === editingId ? { ...r, ...payload } : r))
+        );
+      }
       setIsModalOpen(false);
-      await fetchResources();
+      fetchResources(true);
     } else {
-      setFeedback({ type: "error", message: res.error || "Ralat memproses sumber." });
+      setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
     setSubmitting(false);
   };
@@ -116,12 +126,17 @@ export default function AdminResourcesPage() {
   const handleDelete = async (id: string) => {
     if (!confirm(t("resource.deleteConfirm"))) return;
     setFeedback(null);
+    const prev = [...resources];
+    setResources((list) =>
+      list.map((r) => (r.id === id ? { ...r, status: "inactive" } : r))
+    );
     const res = await deleteResource(id);
     if (res.success) {
-      setFeedback({ type: "success", message: "Sumber telah dinyahaktifkan." });
-      await fetchResources();
+      setFeedback({ type: "success", message: t("common.success") });
+      fetchResources(true);
     } else {
-      setFeedback({ type: "error", message: res.error || "Gagal memadam sumber." });
+      setResources(prev);
+      setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
   };
 

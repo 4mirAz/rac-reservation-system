@@ -31,22 +31,22 @@ export default function AdminApprovalsPage() {
   const [approvingKey, setApprovingKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
-  const fetchApprovals = async () => {
-    setLoading(true);
-    const data = await getPendingApprovals();
-    setApprovals(data);
-
-    const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) {
-      const { data: p } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-      if (p?.role) setUserRole(p.role);
-    }
-    setLoading(false);
-  };
-
   useEffect(() => {
-    fetchApprovals();
+    async function init() {
+      setLoading(true);
+      const supabase = createClient();
+      const [data, { data: { user } }] = await Promise.all([
+        getPendingApprovals(),
+        supabase.auth.getUser(),
+      ]);
+      setApprovals(data);
+      if (user) {
+        const { data: p } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+        if (p?.role) setUserRole(p.role);
+      }
+      setLoading(false);
+    }
+    init();
   }, []);
 
   const handleApprove = async (bookingId: string, part: "room" | "equipment") => {
@@ -66,8 +66,7 @@ export default function AdminApprovalsPage() {
 
     if (res.success) {
       setFeedback({ type: "success", message: t("approvals.approvedSuccess") });
-      const freshData = await getPendingApprovals();
-      setApprovals(freshData);
+      getPendingApprovals().then(setApprovals);
     } else {
       setApprovals(prevApprovals);
       setFeedback({ type: "error", message: res.error || t("errors.general") });
@@ -105,8 +104,7 @@ export default function AdminApprovalsPage() {
     if (res.success) {
       setFeedback({ type: "success", message: t("approvals.rejectedSuccess") });
       setRejectNote("");
-      const freshData = await getPendingApprovals();
-      setApprovals(freshData);
+      getPendingApprovals().then(setApprovals);
     } else {
       setApprovals(prevApprovals);
       setFeedback({ type: "error", message: res.error || t("errors.general") });
