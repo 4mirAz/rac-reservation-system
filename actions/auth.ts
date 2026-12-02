@@ -181,19 +181,38 @@ export async function signInStaff(input: LoginInput): Promise<ActionResult<{ use
       };
     }
 
-    // Semak status penggantungan akaun
-    const { data: profile } = await supabase
+    // Semak status pengaktifan & penggantungan akaun (guna admin client untuk jaminan akses profil)
+    const adminSupabase = createAdminClient();
+    const { data: profile } = await adminSupabase
       .from("profiles")
       .select("status, role")
       .eq("id", data.user.id)
       .single();
 
-    if (profile?.status === "suspended") {
+    if (!profile || profile.status === "pending") {
       await supabase.auth.signOut();
       return {
         success: false,
-        error: "Akaun anda telah digantung oleh pihak pentadbir RAC.",
+        error: "Akaun anda masih menunggu kelulusan Pentadbir RAC. Anda belum boleh masuk ke dalam sistem sehingga akaun anda diluluskan.",
+        code: "ACCOUNT_PENDING",
+      };
+    }
+
+    if (profile.status === "suspended") {
+      await supabase.auth.signOut();
+      return {
+        success: false,
+        error: "Akaun anda telah digantung oleh Pentadbir RAC. Sila hubungi pentadbir untuk bantuan lanjut.",
         code: "ACCOUNT_SUSPENDED",
+      };
+    }
+
+    if (profile.status !== "active") {
+      await supabase.auth.signOut();
+      return {
+        success: false,
+        error: "Akaun anda masih belum aktif. Sila hubungi Pentadbir RAC.",
+        code: "ACCOUNT_PENDING",
       };
     }
 

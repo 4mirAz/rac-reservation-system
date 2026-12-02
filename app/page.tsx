@@ -10,12 +10,17 @@ export default async function HomePage() {
   } else {
     const { data: profile } = await supabase
       .from("profiles")
-      .select("role")
+      .select("role, status")
       .eq("id", user.id)
       .single();
 
+    if (!profile || profile.status !== "active") {
+      const errCode = profile?.status === "suspended" ? "account_suspended" : "account_pending";
+      redirect(`/login?error=${errCode}`);
+    }
+
     // Staf biasa ke Kalendar, Admin & IT Admin ke Kelulusan Tempahan
-    if (profile?.role === "admin" || profile?.role === "it_admin") {
+    if (profile.role === "admin" || profile.role === "it_admin") {
       redirect("/admin/approvals");
     } else {
       redirect("/calendar");

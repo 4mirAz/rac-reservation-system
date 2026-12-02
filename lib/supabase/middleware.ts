@@ -65,37 +65,62 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  // Jika sudah login dan buka /login atau /register -> hantar ke kalendar
-  if (user && isAuthRoute) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/calendar";
-    return NextResponse.redirect(url);
-  }
-
-  // Semakan RBAC: laluan /admin dan /reports hanya untuk Admin / IT Admin
-  if (user && (path.startsWith("/admin") || path.startsWith("/reports"))) {
+  // Jika sudah login, semak status pengaktifan akaun pada setiap laluan
+  if (user) {
     const { data: profile } = await supabase
       .from("profiles")
       .select("role, status")
       .eq("id", user.id)
       .single();
 
+    const status = profile?.status || "pending";
     const role = profile?.role || "staff";
 
-    // Staff dilarang akses /admin atau /reports sama sekali
-    if (role === "staff") {
+    // Sekat mana-mana akaun yang belum diluluskan ('pending') atau digantung ('suspended')
+    if (status !== "active") {
+      await supabase.auth.signOut();
+
+      if (!isAuthRoute) {
+        const url = request.nextUrl.clone();
+        url.pathname = "/login";
+        url.searchParams.set(
+          "error",
+          status === "suspended" ? "account_suspended" : "account_pending"
+        );
+        const redirectRes = NextResponse.redirect(url);
+        supabaseResponse.cookies.getAll().forEach((cookie) => {
+          redirectRes.cookies.set(cookie.name, cookie.value, cookie);
+        });
+        return redirectRes;
+      }
+
+      return supabaseResponse;
+    }
+
+    // Jika akaun aktif dan cuba buka /login atau /register -> arahkan ikut peranan
+    if (isAuthRoute) {
       const url = request.nextUrl.clone();
-      url.pathname = "/calendar";
-      url.searchParams.set("error", "unauthorized_role");
+      url.pathname = role === "admin" || role === "it_admin" ? "/admin/approvals" : "/calendar";
       return NextResponse.redirect(url);
     }
 
-    // Untuk /admin/users: hanya Admin sahaja
-    if (path.startsWith("/admin/users") && role !== "admin") {
-      const url = request.nextUrl.clone();
-      url.pathname = "/calendar";
-      url.searchParams.set("error", "admin_only");
-      return NextResponse.redirect(url);
+    // Semakan RBAC: laluan /admin dan /reports hanya untuk Admin / IT Admin
+    if (path.startsWith("/admin") || path.startsWith("/reports")) {
+      // Staff dilarang akses /admin atau /reports sama sekali
+      if (role === "staff") {
+        const url = request.nextUrl.clone();
+        url.pathname = "/calendar";
+        url.searchParams.set("error", "unauthorized_role");
+        return NextResponse.redirect(url);
+      }
+
+      // Untuk /admin/users: hanya Admin sahaja
+      if (path.startsWith("/admin/users") && role !== "admin") {
+        const url = request.nextUrl.clone();
+        url.pathname = "/calendar";
+        url.searchParams.set("error", "admin_only");
+        return NextResponse.redirect(url);
+      }
     }
   }
 

@@ -62,12 +62,14 @@ export default function RegisterPage() {
       });
 
       if (!result.success) {
-        setErrorMessage(result.error || t("errors.general"));
+        if (result.code === "USER_EXISTS") {
+          setErrorMessage(t("auth.userAlreadyExists"));
+        } else {
+          setErrorMessage(result.error || t("errors.general"));
+        }
         setIsLoading(false);
       } else {
-        setSuccessMessage(
-          "Pendaftaran staf berjaya! Akaun anda berstatus 'Menunggu Pengaktifan'. Anda kini boleh terus log masuk untuk melihat ketersediaan kalendar sumber."
-        );
+        setSuccessMessage(t("auth.registerPendingSuccess"));
         setIsLoading(false);
       }
     } catch (err: any) {
@@ -113,16 +115,16 @@ export default function RegisterPage() {
             )}
 
             {successMessage ? (
-              <div className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900">
-                <div className="flex items-center gap-2 font-bold text-sm">
-                  <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-                  <span>Pendaftaran Berjaya!</span>
+              <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+                <div className="flex items-center gap-2 font-bold text-sm text-amber-900">
+                  <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
+                  <span>{t("auth.registerSuccessTitle")}</span>
                 </div>
-                <p className="leading-relaxed text-[11px]">{successMessage}</p>
+                <p className="leading-relaxed text-xs">{t("auth.registerPendingSuccess")}</p>
                 <div className="pt-2">
                   <Link href="/login">
                     <Button className="w-full bg-[#1B3A8C] hover:bg-[#142A66] text-white text-xs h-9">
-                      Log Masuk Sekarang
+                      {t("auth.backToLogin")}
                     </Button>
                   </Link>
                 </div>
@@ -165,7 +167,7 @@ export default function RegisterPage() {
                     />
                   </div>
                   <p className="text-[10px] text-[#5B6472]">
-                    Mesti domain rasmi: <span className="font-semibold text-[#1B3A8C]">@rac.gov.my</span>
+                    {t("auth.officialDomainNote")} <span className="font-semibold text-[#1B3A8C]">@rac.gov.my</span>
                   </p>
                 </div>
 

@@ -393,19 +393,38 @@ export async function signInStaff(input: LoginInput): Promise<ActionResult<{ use
       };
     }
 
-    // Semak status penggantungan akaun
-    const { data: profile } = await supabase
+    // Semak status pengaktifan & penggantungan akaun (guna admin client untuk jaminan akses profil)
+    const adminSupabase = createAdminClient();
+    const { data: profile } = await adminSupabase
       .from("profiles")
       .select("status, role")
       .eq("id", data.user.id)
       .single();
 
-    if (profile?.status === "suspended") {
+    if (!profile || profile.status === "pending") {
       await supabase.auth.signOut();
       return {
         success: false,
-        error: "Akaun anda telah digantung oleh pihak pentadbir RAC.",
+        error: "Akaun anda masih menunggu kelulusan Pentadbir RAC. Anda belum boleh masuk ke dalam sistem sehingga akaun anda diluluskan.",
+        code: "ACCOUNT_PENDING",
+      };
+    }
+
+    if (profile.status === "suspended") {
+      await supabase.auth.signOut();
+      return {
+        success: false,
+        error: "Akaun anda telah digantung oleh Pentadbir RAC. Sila hubungi pentadbir untuk bantuan lanjut.",
         code: "ACCOUNT_SUSPENDED",
+      };
+    }
+
+    if (profile.status !== "active") {
+      await supabase.auth.signOut();
+      return {
+        success: false,
+        error: "Akaun anda masih belum aktif. Sila hubungi Pentadbir RAC.",
+        code: "ACCOUNT_PENDING",
       };
     }
 
@@ -2480,7 +2499,7 @@ export async function getMyWaitingList() {
 ```typescript
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -2500,26 +2519,40 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorKey, setErrorKey] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const err = params.get("error");
+    if (err === "account_pending") {
+      setErrorKey("auth.accountPendingError");
+    } else if (err === "account_suspended") {
+      setErrorKey("auth.accountSuspendedError");
+    }
+  }, []);
+
+  const displayedError = errorKey ? t(errorKey) : errorMessage;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+    setErrorKey(null);
 
     const cleanInput = email.trim();
     if (!cleanInput) {
-      setErrorMessage("Sila masukkan nama pengguna atau emel rasmi.");
+      setErrorKey("auth.emailRequiredError");
       return;
     }
 
     if (!password) {
-      setErrorMessage("Sila masukkan kata laluan anda.");
+      setErrorKey("auth.passwordRequiredError");
       return;
     }
 
     // Jika pengguna memasukkan simbol '@', pastikan domain berakhir dengan @rac.gov.my
     if (cleanInput.includes("@") && !cleanInput.toLowerCase().endsWith("@rac.gov.my")) {
-      setErrorMessage(t("auth.emailDomainError"));
+      setErrorKey("auth.emailDomainError");
       return;
     }
 
@@ -2528,7 +2561,15 @@ export default function LoginPage() {
     try {
       const result = await signInStaff({ email: cleanInput, password });
       if (!result.success) {
-        setErrorMessage(result.error || t("auth.invalidCredentials"));
+        if (result.code === "ACCOUNT_PENDING") {
+          setErrorKey("auth.accountPendingError");
+        } else if (result.code === "ACCOUNT_SUSPENDED") {
+          setErrorKey("auth.accountSuspendedError");
+        } else if (result.code === "INVALID_CREDENTIALS") {
+          setErrorKey("auth.invalidCredentials");
+        } else {
+          setErrorMessage(result.error || t("auth.invalidCredentials"));
+        }
         setIsLoading(false);
       } else {
         const role = result.data?.role;
@@ -2541,7 +2582,7 @@ export default function LoginPage() {
         router.refresh();
       }
     } catch (err: any) {
-      setErrorMessage(t("errors.general"));
+      setErrorKey("errors.general");
       setIsLoading(false);
     }
   };
@@ -2575,14 +2616,14 @@ export default function LoginPage() {
           </CardHeader>
 
           <CardContent className="pt-3">
-            {/* Paparan Ralat Jelas Jika Salah Username / Password */}
-            {errorMessage && (
+            {/* Paparan Ralat Jelas Jika Salah Username / Password atau Akaun Belum Diluluskan */}
+            {displayedError && (
               <div
                 role="alert"
                 className="mb-4 flex items-start gap-2.5 rounded-md border border-red-300 bg-red-50 p-3 text-xs text-red-900 shadow-xs"
               >
                 <AlertCircle className="h-4 w-4 shrink-0 text-red-600 mt-0.5" />
-                <span className="font-medium leading-relaxed">{errorMessage}</span>
+                <span className="font-medium leading-relaxed">{displayedError}</span>
               </div>
             )}
 
@@ -2600,11 +2641,14 @@ export default function LoginPage() {
                     value={email}
                     onChange={(e) => {
                       setEmail(e.target.value);
-                      if (errorMessage) setErrorMessage(null);
+                      if (displayedError) {
+                        setErrorMessage(null);
+                        setErrorKey(null);
+                      }
                     }}
                     required
                     className={`pl-9 h-9 text-xs transition-colors ${
-                      errorMessage ? "border-red-400 focus-visible:ring-red-400 bg-red-50/20" : ""
+                      displayedError ? "border-red-400 focus-visible:ring-red-400 bg-red-50/20" : ""
                     }`}
                     autoComplete="username"
                   />
@@ -2626,11 +2670,14 @@ export default function LoginPage() {
                     value={password}
                     onChange={(e) => {
                       setPassword(e.target.value);
-                      if (errorMessage) setErrorMessage(null);
+                      if (displayedError) {
+                        setErrorMessage(null);
+                        setErrorKey(null);
+                      }
                     }}
                     required
                     className={`pl-9 h-9 text-xs transition-colors ${
-                      errorMessage ? "border-red-400 focus-visible:ring-red-400 bg-red-50/20" : ""
+                      displayedError ? "border-red-400 focus-visible:ring-red-400 bg-red-50/20" : ""
                     }`}
                     autoComplete="current-password"
                   />
@@ -2747,12 +2794,14 @@ export default function RegisterPage() {
       });
 
       if (!result.success) {
-        setErrorMessage(result.error || t("errors.general"));
+        if (result.code === "USER_EXISTS") {
+          setErrorMessage(t("auth.userAlreadyExists"));
+        } else {
+          setErrorMessage(result.error || t("errors.general"));
+        }
         setIsLoading(false);
       } else {
-        setSuccessMessage(
-          "Pendaftaran staf berjaya! Akaun anda berstatus 'Menunggu Pengaktifan'. Anda kini boleh terus log masuk untuk melihat ketersediaan kalendar sumber."
-        );
+        setSuccessMessage(t("auth.registerPendingSuccess"));
         setIsLoading(false);
       }
     } catch (err: any) {
@@ -2798,16 +2847,16 @@ export default function RegisterPage() {
             )}
 
             {successMessage ? (
-              <div className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900">
-                <div className="flex items-center gap-2 font-bold text-sm">
-                  <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-                  <span>Pendaftaran Berjaya!</span>
+              <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+                <div className="flex items-center gap-2 font-bold text-sm text-amber-900">
+                  <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
+                  <span>{t("auth.registerSuccessTitle")}</span>
                 </div>
-                <p className="leading-relaxed text-[11px]">{successMessage}</p>
+                <p className="leading-relaxed text-xs">{t("auth.registerPendingSuccess")}</p>
                 <div className="pt-2">
                   <Link href="/login">
                     <Button className="w-full bg-[#1B3A8C] hover:bg-[#142A66] text-white text-xs h-9">
-                      Log Masuk Sekarang
+                      {t("auth.backToLogin")}
                     </Button>
                   </Link>
                 </div>
@@ -2850,7 +2899,7 @@ export default function RegisterPage() {
                     />
                   </div>
                   <p className="text-[10px] text-[#5B6472]">
-                    Mesti domain rasmi: <span className="font-semibold text-[#1B3A8C]">@rac.gov.my</span>
+                    {t("auth.officialDomainNote")} <span className="font-semibold text-[#1B3A8C]">@rac.gov.my</span>
                   </p>
                 </div>
 
@@ -5963,12 +6012,17 @@ export default async function HomePage() {
   } else {
     const { data: profile } = await supabase
       .from("profiles")
-      .select("role")
+      .select("role, status")
       .eq("id", user.id)
       .single();
 
+    if (!profile || profile.status !== "active") {
+      const errCode = profile?.status === "suspended" ? "account_suspended" : "account_pending";
+      redirect(`/login?error=${errCode}`);
+    }
+
     // Staf biasa ke Kalendar, Admin & IT Admin ke Kelulusan Tempahan
-    if (profile?.role === "admin" || profile?.role === "it_admin") {
+    if (profile.role === "admin" || profile.role === "it_admin") {
       redirect("/admin/approvals");
     } else {
       redirect("/calendar");
@@ -9603,12 +9657,21 @@ pause
     "registerLink": "Register now",
     "loginLink": "Sign in here",
     "domainRestricted": "Registration is strictly restricted to official @rac.gov.my domains.",
-    "pendingNotice": "Your account status is Pending Activation. An administrator must activate your account before you can make reservations. You can currently only view resource availability.",
+    "pendingNotice": "Your account status is Pending Activation. A RAC Administrator must activate your account before you are allowed to enter the system.",
     "pendingBadge": "Pending Activation",
     "suspendedBadge": "Suspended",
     "activeBadge": "Active",
     "emailVerifySent": "Registration successful. Please check your email to verify your account.",
     "invalidCredentials": "Invalid username/email or password. Please try again.",
+    "accountPendingError": "Your account is still pending approval from a RAC Administrator. You cannot sign in to the system until your account is approved.",
+    "accountSuspendedError": "Your account has been suspended by a RAC Administrator. Please contact the administrator for assistance.",
+    "registerSuccessTitle": "Registration Successful!",
+    "registerPendingSuccess": "Your account has been registered and is currently 'Pending Admin Approval'. You cannot sign in to the system until a RAC Administrator approves and activates your account.",
+    "backToLogin": "Back to Sign In",
+    "officialDomainNote": "Must be official domain:",
+    "emailRequiredError": "Please enter your username or official email.",
+    "passwordRequiredError": "Please enter your password.",
+    "userAlreadyExists": "This email is already registered in the system. Please go to the sign in page.",
     "emailDomainError": "Email must end with official domain @rac.gov.my",
     "passwordMismatch": "Password and confirmation do not match.",
     "passwordTooShort": "Password must be at least 6 characters.",
@@ -9979,12 +10042,21 @@ export function translate(dict: Dictionary, key: string, fallback?: string): str
     "registerLink": "Daftar sekarang",
     "loginLink": "Log masuk di sini",
     "domainRestricted": "Pendaftaran dihadkan kepada domain rasmi @rac.gov.my sahaja.",
-    "pendingNotice": "Akaun anda berstatus Menunggu Pengaktifan. Admin perlu mengaktifkan akaun anda sebelum anda boleh membuat sebarang tempahan. Anda kini hanya boleh melihat ketersediaan sumber.",
+    "pendingNotice": "Akaun anda berstatus Menunggu Pengaktifan. Pentadbir RAC perlu mengaktifkan akaun anda sebelum anda dibenarkan masuk ke dalam sistem.",
     "pendingBadge": "Menunggu Pengaktifan",
     "suspendedBadge": "Akaun Digantung",
     "activeBadge": "Aktif",
     "emailVerifySent": "Pendaftaran berjaya. Sila semak emel anda untuk pengesahan akaun.",
     "invalidCredentials": "Nama pengguna / emel atau kata laluan tidak sah. Sila semak semula.",
+    "accountPendingError": "Akaun anda masih menunggu kelulusan Pentadbir RAC. Anda belum boleh masuk ke dalam sistem sehingga akaun anda diluluskan.",
+    "accountSuspendedError": "Akaun anda telah digantung oleh Pentadbir RAC. Sila hubungi pentadbir untuk bantuan lanjut.",
+    "registerSuccessTitle": "Pendaftaran Berjaya!",
+    "registerPendingSuccess": "Akaun anda telah berjaya didaftarkan dan kini berstatus 'Menunggu Kelulusan Admin'. Anda belum boleh log masuk ke dalam sistem sehingga Pentadbir RAC meluluskan dan mengaktifkan akaun anda.",
+    "backToLogin": "Kembali ke Log Masuk",
+    "officialDomainNote": "Mesti domain rasmi:",
+    "emailRequiredError": "Sila masukkan nama pengguna atau emel rasmi.",
+    "passwordRequiredError": "Sila masukkan kata laluan anda.",
+    "userAlreadyExists": "Emel ini telah didaftarkan dalam sistem. Sila pergi ke halaman log masuk.",
     "emailDomainError": "Emel mestilah berakhiran dengan domain rasmi @rac.gov.my",
     "passwordMismatch": "Kata laluan dan pengesahan kata laluan tidak sepadan.",
     "passwordTooShort": "Kata laluan mestilah sekurang-kurangnya 6 aksara.",
@@ -10293,37 +10365,62 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  // Jika sudah login dan buka /login atau /register -> hantar ke kalendar
-  if (user && isAuthRoute) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/calendar";
-    return NextResponse.redirect(url);
-  }
-
-  // Semakan RBAC: laluan /admin dan /reports hanya untuk Admin / IT Admin
-  if (user && (path.startsWith("/admin") || path.startsWith("/reports"))) {
+  // Jika sudah login, semak status pengaktifan akaun pada setiap laluan
+  if (user) {
     const { data: profile } = await supabase
       .from("profiles")
       .select("role, status")
       .eq("id", user.id)
       .single();
 
+    const status = profile?.status || "pending";
     const role = profile?.role || "staff";
 
-    // Staff dilarang akses /admin atau /reports sama sekali
-    if (role === "staff") {
+    // Sekat mana-mana akaun yang belum diluluskan ('pending') atau digantung ('suspended')
+    if (status !== "active") {
+      await supabase.auth.signOut();
+
+      if (!isAuthRoute) {
+        const url = request.nextUrl.clone();
+        url.pathname = "/login";
+        url.searchParams.set(
+          "error",
+          status === "suspended" ? "account_suspended" : "account_pending"
+        );
+        const redirectRes = NextResponse.redirect(url);
+        supabaseResponse.cookies.getAll().forEach((cookie) => {
+          redirectRes.cookies.set(cookie.name, cookie.value, cookie);
+        });
+        return redirectRes;
+      }
+
+      return supabaseResponse;
+    }
+
+    // Jika akaun aktif dan cuba buka /login atau /register -> arahkan ikut peranan
+    if (isAuthRoute) {
       const url = request.nextUrl.clone();
-      url.pathname = "/calendar";
-      url.searchParams.set("error", "unauthorized_role");
+      url.pathname = role === "admin" || role === "it_admin" ? "/admin/approvals" : "/calendar";
       return NextResponse.redirect(url);
     }
 
-    // Untuk /admin/users: hanya Admin sahaja
-    if (path.startsWith("/admin/users") && role !== "admin") {
-      const url = request.nextUrl.clone();
-      url.pathname = "/calendar";
-      url.searchParams.set("error", "admin_only");
-      return NextResponse.redirect(url);
+    // Semakan RBAC: laluan /admin dan /reports hanya untuk Admin / IT Admin
+    if (path.startsWith("/admin") || path.startsWith("/reports")) {
+      // Staff dilarang akses /admin atau /reports sama sekali
+      if (role === "staff") {
+        const url = request.nextUrl.clone();
+        url.pathname = "/calendar";
+        url.searchParams.set("error", "unauthorized_role");
+        return NextResponse.redirect(url);
+      }
+
+      // Untuk /admin/users: hanya Admin sahaja
+      if (path.startsWith("/admin/users") && role !== "admin") {
+        const url = request.nextUrl.clone();
+        url.pathname = "/calendar";
+        url.searchParams.set("error", "admin_only");
+        return NextResponse.redirect(url);
+      }
     }
   }
 

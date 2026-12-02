@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -20,26 +20,40 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorKey, setErrorKey] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const err = params.get("error");
+    if (err === "account_pending") {
+      setErrorKey("auth.accountPendingError");
+    } else if (err === "account_suspended") {
+      setErrorKey("auth.accountSuspendedError");
+    }
+  }, []);
+
+  const displayedError = errorKey ? t(errorKey) : errorMessage;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+    setErrorKey(null);
 
     const cleanInput = email.trim();
     if (!cleanInput) {
-      setErrorMessage("Sila masukkan nama pengguna atau emel rasmi.");
+      setErrorKey("auth.emailRequiredError");
       return;
     }
 
     if (!password) {
-      setErrorMessage("Sila masukkan kata laluan anda.");
+      setErrorKey("auth.passwordRequiredError");
       return;
     }
 
     // Jika pengguna memasukkan simbol '@', pastikan domain berakhir dengan @rac.gov.my
     if (cleanInput.includes("@") && !cleanInput.toLowerCase().endsWith("@rac.gov.my")) {
-      setErrorMessage(t("auth.emailDomainError"));
+      setErrorKey("auth.emailDomainError");
       return;
     }
 
@@ -48,7 +62,15 @@ export default function LoginPage() {
     try {
       const result = await signInStaff({ email: cleanInput, password });
       if (!result.success) {
-        setErrorMessage(result.error || t("auth.invalidCredentials"));
+        if (result.code === "ACCOUNT_PENDING") {
+          setErrorKey("auth.accountPendingError");
+        } else if (result.code === "ACCOUNT_SUSPENDED") {
+          setErrorKey("auth.accountSuspendedError");
+        } else if (result.code === "INVALID_CREDENTIALS") {
+          setErrorKey("auth.invalidCredentials");
+        } else {
+          setErrorMessage(result.error || t("auth.invalidCredentials"));
+        }
         setIsLoading(false);
       } else {
         const role = result.data?.role;
@@ -61,7 +83,7 @@ export default function LoginPage() {
         router.refresh();
       }
     } catch (err: any) {
-      setErrorMessage(t("errors.general"));
+      setErrorKey("errors.general");
       setIsLoading(false);
     }
   };
@@ -95,14 +117,14 @@ export default function LoginPage() {
           </CardHeader>
 
           <CardContent className="pt-3">
-            {/* Paparan Ralat Jelas Jika Salah Username / Password */}
-            {errorMessage && (
+            {/* Paparan Ralat Jelas Jika Salah Username / Password atau Akaun Belum Diluluskan */}
+            {displayedError && (
               <div
                 role="alert"
                 className="mb-4 flex items-start gap-2.5 rounded-md border border-red-300 bg-red-50 p-3 text-xs text-red-900 shadow-xs"
               >
                 <AlertCircle className="h-4 w-4 shrink-0 text-red-600 mt-0.5" />
-                <span className="font-medium leading-relaxed">{errorMessage}</span>
+                <span className="font-medium leading-relaxed">{displayedError}</span>
               </div>
             )}
 
@@ -120,11 +142,14 @@ export default function LoginPage() {
                     value={email}
                     onChange={(e) => {
                       setEmail(e.target.value);
-                      if (errorMessage) setErrorMessage(null);
+                      if (displayedError) {
+                        setErrorMessage(null);
+                        setErrorKey(null);
+                      }
                     }}
                     required
                     className={`pl-9 h-9 text-xs transition-colors ${
-                      errorMessage ? "border-red-400 focus-visible:ring-red-400 bg-red-50/20" : ""
+                      displayedError ? "border-red-400 focus-visible:ring-red-400 bg-red-50/20" : ""
                     }`}
                     autoComplete="username"
                   />
@@ -146,11 +171,14 @@ export default function LoginPage() {
                     value={password}
                     onChange={(e) => {
                       setPassword(e.target.value);
-                      if (errorMessage) setErrorMessage(null);
+                      if (displayedError) {
+                        setErrorMessage(null);
+                        setErrorKey(null);
+                      }
                     }}
                     required
                     className={`pl-9 h-9 text-xs transition-colors ${
-                      errorMessage ? "border-red-400 focus-visible:ring-red-400 bg-red-50/20" : ""
+                      displayedError ? "border-red-400 focus-visible:ring-red-400 bg-red-50/20" : ""
                     }`}
                     autoComplete="current-password"
                   />
