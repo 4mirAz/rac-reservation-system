@@ -3,7 +3,8 @@
 import React, { useState, useEffect } from "react";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { listResources } from "@/actions/resources";
-import { createClient } from "@/lib/supabase/client";
+import { useCurrentUser } from "@/components/providers/user-provider";
+import { getCached, setCached, invalidateCache } from "@/lib/client-cache";
 import { CalendarView } from "@/components/calendar/calendar-view";
 import { BookingDrawer } from "@/components/booking/booking-drawer";
 import { Button } from "@/components/ui/button";
@@ -11,9 +12,19 @@ import { Plus, CalendarDays, Loader2 } from "lucide-react";
 
 export default function CalendarPage() {
   const { t } = useI18n();
-  const [resources, setResources] = useState<any[]>([]);
-  const [profile, setProfile] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const { profile } = useCurrentUser();
+
+  const initialAllResources = getCached<any[]>("resources");
+  const filterByRole = (list: any[]) => {
+    if (profile?.role === "admin") return list.filter((r) => r.type === "meeting_room");
+    if (profile?.role === "it_admin") return list.filter((r) => r.type === "equipment");
+    return list;
+  };
+
+  const [resources, setResources] = useState<any[]>(
+    initialAllResources ? filterByRole(initialAllResources) : []
+  );
+  const [loading, setLoading] = useState(!initialAllResources);
 
   // State untuk Modal Tempahan (hanya untuk staf)
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
@@ -23,41 +34,19 @@ export default function CalendarPage() {
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
+    let active = true;
     async function loadData() {
-      setLoading(true);
-      const supabase = createClient();
-      const [res, { data: { user } }] = await Promise.all([
-        listResources(),
-        supabase.auth.getUser(),
-      ]);
-      let userProfile: any = null;
-
-      if (user) {
-        const { data: prof } = await supabase
-          .from("profiles")
-          .select("role, status, full_name")
-          .eq("id", user.id)
-          .single();
-        userProfile = prof;
-        setProfile(prof);
-      }
-
-      // Tapis sumber mengikut peranan untuk mengelakkan kekeliruan:
-      // Admin: Pantauan 10 bilik mesyuarat
-      // IT Admin: Pantauan alatan IT
-      // Staff: Semua sumber untuk membuat tempahan
-      if (userProfile?.role === "admin") {
-        setResources(res.filter((r) => r.type === "meeting_room"));
-      } else if (userProfile?.role === "it_admin") {
-        setResources(res.filter((r) => r.type === "equipment"));
-      } else {
-        setResources(res);
-      }
-
+      const res = await listResources();
+      if (!active) return;
+      setCached("resources", res);
+      setResources(filterByRole(res));
       setLoading(false);
     }
     loadData();
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [profile?.role]);
 
   const handleSlotClick = (date: Date, hour: number, _minute: number, resourceId?: string) => {
     if (profile?.role === "staff") {
@@ -140,6 +129,8 @@ export default function CalendarPage() {
           initialHour={drawerHour}
           initialResourceId={drawerResourceId}
           onSuccess={() => {
+            invalidateCache("calendar:");
+            invalidateCache("bookings:");
             setRefreshKey((k) => k + 1);
           }}
         />

@@ -6,8 +6,9 @@ import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { ms as msLocale, enUS } from "date-fns/locale";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { useCurrentUser } from "@/components/providers/user-provider";
 import { getMyWaitingList, claimWaitingList, leaveWaitingList } from "@/actions/waiting-list";
-import { createClient } from "@/lib/supabase/client";
+import { getCached, setCached, invalidateCache } from "@/lib/client-cache";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -15,54 +16,50 @@ import { Clock, DoorOpen, Laptop, CheckCircle2, AlertCircle, Loader2, ArrowRight
 
 export default function WaitingListPage() {
   const { t, locale } = useI18n();
+  const { profile } = useCurrentUser();
   const router = useRouter();
   const dateLocale = locale === "ms" ? msLocale : enUS;
 
-  const [waitingItems, setWaitingItems] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialCached = getCached<any[]>("waiting-list");
+  const [waitingItems, setWaitingItems] = useState<any[]>(initialCached ?? []);
+  const [loading, setLoading] = useState(!initialCached);
   const [actionItemId, setActionItemId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
   const fetchWaiting = async (silent = false) => {
     if (!silent) setLoading(true);
     const data = await getMyWaitingList();
+    setCached("waiting-list", data);
     setWaitingItems(data);
     if (!silent) setLoading(false);
   };
 
   useEffect(() => {
-    async function init() {
-      const supabase = createClient();
-      const [{ data: { user } }, data] = await Promise.all([
-        supabase.auth.getUser(),
-        getMyWaitingList(),
-      ]);
-      if (user) {
-        const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-        if (profile?.role === "admin" || profile?.role === "it_admin") {
-          router.replace("/admin/approvals");
-          return;
-        }
-      }
-      setWaitingItems(data);
-      setLoading(false);
+    if (profile && (profile.role === "admin" || profile.role === "it_admin")) {
+      router.replace("/admin/approvals");
+      return;
     }
-    init();
-  }, []);
+    fetchWaiting(Boolean(initialCached));
+  }, [profile?.role]);
 
   const handleClaim = async (id: string) => {
     setActionItemId(id);
     setFeedback(null);
     const prev = [...waitingItems];
-    setWaitingItems((list) =>
-      list.map((item) => (item.id === id ? { ...item, status: "claimed" } : item))
+    const updated = waitingItems.map((item) =>
+      item.id === id ? { ...item, status: "claimed" } : item
     );
+    setWaitingItems(updated);
+    setCached("waiting-list", updated);
     const res = await claimWaitingList(id);
     if (res.success) {
       setFeedback({ type: "success", message: t("waitingList.claimedSuccess") });
+      invalidateCache("bookings:");
+      invalidateCache("calendar:");
       fetchWaiting(true);
     } else {
       setWaitingItems(prev);
+      setCached("waiting-list", prev);
       setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
     setActionItemId(null);
@@ -72,12 +69,15 @@ export default function WaitingListPage() {
     setActionItemId(id);
     setFeedback(null);
     const prev = [...waitingItems];
-    setWaitingItems((list) => list.filter((item) => item.id !== id));
+    const updated = waitingItems.filter((item) => item.id !== id);
+    setWaitingItems(updated);
+    setCached("waiting-list", updated);
     const res = await leaveWaitingList(id);
     if (res.success) {
       setFeedback({ type: "success", message: locale === "ms" ? "Anda telah keluar dari senarai menunggu." : "You have left the waiting list." });
     } else {
       setWaitingItems(prev);
+      setCached("waiting-list", prev);
       setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
     setActionItemId(null);

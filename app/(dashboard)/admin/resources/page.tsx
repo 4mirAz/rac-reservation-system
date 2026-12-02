@@ -2,8 +2,9 @@
 
 import React, { useState, useEffect } from "react";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { useCurrentUser } from "@/components/providers/user-provider";
 import { listResources, createResource, updateResource, deleteResource, type ResourceInput } from "@/actions/resources";
-import { createClient } from "@/lib/supabase/client";
+import { getCached, setCached } from "@/lib/client-cache";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,9 +14,12 @@ import { Settings2, Plus, Edit2, Trash2, CheckCircle2, AlertCircle, Loader2, X }
 
 export default function AdminResourcesPage() {
   const { t, locale } = useI18n();
-  const [resources, setResources] = useState<any[]>([]);
-  const [userRole, setUserRole] = useState<string>("staff");
-  const [loading, setLoading] = useState(true);
+  const { profile } = useCurrentUser();
+  const userRole = profile?.role || "staff";
+
+  const initialCached = getCached<any[]>("resources");
+  const [resources, setResources] = useState<any[]>(initialCached ?? []);
+  const [loading, setLoading] = useState(!initialCached);
 
   // Modal dialog states
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -23,7 +27,9 @@ export default function AdminResourcesPage() {
 
   // Form states
   const [name, setName] = useState("");
-  const [type, setType] = useState<"meeting_room" | "equipment">("meeting_room");
+  const [type, setType] = useState<"meeting_room" | "equipment">(
+    userRole === "it_admin" ? "equipment" : "meeting_room"
+  );
   const [capacity, setCapacity] = useState<number>(10);
   const [totalQuantity, setTotalQuantity] = useState<number>(1);
   const [location, setLocation] = useState("");
@@ -36,29 +42,15 @@ export default function AdminResourcesPage() {
   const fetchResources = async (silent = false) => {
     if (!silent) setLoading(true);
     const data = await listResources();
+    setCached("resources", data);
     setResources(data);
     if (!silent) setLoading(false);
   };
 
   useEffect(() => {
-    async function init() {
-      const supabase = createClient();
-      const [data, { data: { user } }] = await Promise.all([
-        listResources(),
-        supabase.auth.getUser(),
-      ]);
-      setResources(data);
-      if (user) {
-        const { data: p } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-        if (p?.role) {
-          setUserRole(p.role);
-          if (p.role === "it_admin") setType("equipment");
-        }
-      }
-      setLoading(false);
-    }
-    init();
-  }, []);
+    if (userRole === "it_admin") setType("equipment");
+    fetchResources(Boolean(initialCached));
+  }, [userRole]);
 
   const handleOpenAdd = () => {
     setEditingId(null);

@@ -20,6 +20,7 @@ import {
 import { ms as msLocale, enUS } from "date-fns/locale";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { getCalendarWeek } from "@/actions/resources";
+import { getCached, setCached, invalidateCache } from "@/lib/client-cache";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ChevronLeft, ChevronRight, Plus, Loader2 } from "lucide-react";
@@ -46,9 +47,12 @@ export function CalendarView({
   const [view, setView] = useState<"week" | "day" | "month">("week");
   const [currentDate, setCurrentDate] = useState<Date>(new Date());
   const [selectedResource, setSelectedResource] = useState<string>("all");
-  const [events, setEvents] = useState<any[]>([]);
+  const [events, setEvents] = useState<any[]>(() => {
+    const start = startOfWeek(new Date(), { weekStartsOn: 1 });
+    const end = endOfWeek(new Date(), { weekStartsOn: 1 });
+    return getCached<any[]>(`calendar:${start.toISOString()}_${end.toISOString()}_all`) ?? [];
+  });
   const [loading, setLoading] = useState(false);
-  const cacheRef = React.useRef<Map<string, any[]>>(new Map());
 
   // Auto switch to Day view on mobile screen width
   useEffect(() => {
@@ -60,12 +64,13 @@ export function CalendarView({
   // Clear cache when a booking is created/updated externally
   useEffect(() => {
     if (refreshKey > 0) {
-      cacheRef.current.clear();
+      invalidateCache("calendar:");
     }
   }, [refreshKey]);
 
   // Fetch calendar events whenever date, view, or resource filter changes
   useEffect(() => {
+    let active = true;
     async function fetchCalendar() {
       let start: Date;
       let end: Date;
@@ -78,9 +83,17 @@ export function CalendarView({
         end = endOfWeek(currentDate, { weekStartsOn: 1 });
       }
 
-      const cacheKey = `${start.toISOString()}_${end.toISOString()}_${selectedResource}`;
-      if (cacheRef.current.has(cacheKey)) {
-        setEvents(cacheRef.current.get(cacheKey)!);
+      const cacheKey = `calendar:${start.toISOString()}_${end.toISOString()}_${selectedResource}`;
+      const cached = getCached<any[]>(cacheKey);
+      if (cached && refreshKey === 0) {
+        setEvents(cached);
+        // Segar semula secara senyap di latar belakang supaya data sentiasa terkini
+        getCalendarWeek(start.toISOString(), end.toISOString(), selectedResource).then((fresh) => {
+          if (active) {
+            setCached(cacheKey, fresh);
+            setEvents(fresh);
+          }
+        });
         return;
       }
 
@@ -90,11 +103,15 @@ export function CalendarView({
         end.toISOString(),
         selectedResource
       );
-      cacheRef.current.set(cacheKey, data);
+      if (!active) return;
+      setCached(cacheKey, data);
       setEvents(data);
       setLoading(false);
     }
     fetchCalendar();
+    return () => {
+      active = false;
+    };
   }, [currentDate, selectedResource, view, refreshKey]);
 
   // Navigation handlers

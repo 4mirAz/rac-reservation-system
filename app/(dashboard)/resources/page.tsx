@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { listResources } from "@/actions/resources";
+import { getCached, setCached, invalidateCache } from "@/lib/client-cache";
 import { ResourceFilter } from "@/components/resource/resource-filter";
 import { ResourceCard } from "@/components/resource/resource-card";
 import { BookingDrawer } from "@/components/booking/booking-drawer";
@@ -13,8 +14,9 @@ export default function ResourcesPage() {
   const { t } = useI18n();
   const router = useRouter();
 
-  const [resources, setResources] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialCached = getCached<any[]>("resources");
+  const [resources, setResources] = useState<any[]>(initialCached ?? []);
+  const [loading, setLoading] = useState(!initialCached);
 
   // Filters
   const [filterType, setFilterType] = useState<"all" | "meeting_room" | "equipment">("all");
@@ -25,13 +27,18 @@ export default function ResourcesPage() {
   const [selectedResourceId, setSelectedResourceId] = useState<string | undefined>(undefined);
 
   useEffect(() => {
+    let active = true;
     async function load() {
-      setLoading(true);
       const data = await listResources();
+      if (!active) return;
+      setCached("resources", data);
       setResources(data);
       setLoading(false);
     }
     load();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const filtered = resources.filter((r) => {
@@ -95,6 +102,8 @@ export default function ResourcesPage() {
         resources={resources}
         initialResourceId={selectedResourceId}
         onSuccess={() => {
+          invalidateCache("calendar:");
+          invalidateCache("bookings:");
           router.push("/bookings");
         }}
       />

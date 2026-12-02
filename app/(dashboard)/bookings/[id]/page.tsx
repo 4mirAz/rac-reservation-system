@@ -6,8 +6,9 @@ import { useParams, useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { ms as msLocale, enUS } from "date-fns/locale";
 import { useI18n } from "@/components/providers/i18n-provider";
-import { getBookingDetail, cancelBooking, confirmReturn, approveBookingPart } from "@/actions/bookings";
-import { createClient } from "@/lib/supabase/client";
+import { useCurrentUser } from "@/components/providers/user-provider";
+import { getBookingDetail, cancelBooking, confirmReturn } from "@/actions/bookings";
+import { getCached, setCached, invalidateCache } from "@/lib/client-cache";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -31,14 +32,15 @@ import {
 
 export default function BookingDetailPage() {
   const { t, locale } = useI18n();
+  const { profile: currentProfile } = useCurrentUser();
   const dateLocale = locale === "ms" ? msLocale : enUS;
   const params = useParams();
   const router = useRouter();
   const bookingId = params.id as string;
 
-  const [booking, setBooking] = useState<any>(null);
-  const [currentProfile, setCurrentProfile] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const initialCached = getCached<any>(`booking:${bookingId}`);
+  const [booking, setBooking] = useState<any>(initialCached ?? null);
+  const [loading, setLoading] = useState(!initialCached);
 
   // State pembatalan
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
@@ -49,26 +51,13 @@ export default function BookingDetailPage() {
   const fetchDetail = async (silent = false) => {
     if (!silent) setLoading(true);
     const data = await getBookingDetail(bookingId);
+    if (data) setCached(`booking:${bookingId}`, data);
     setBooking(data);
     if (!silent) setLoading(false);
   };
 
   useEffect(() => {
-    async function init() {
-      setLoading(true);
-      const supabase = createClient();
-      const [data, { data: { user } }] = await Promise.all([
-        getBookingDetail(bookingId),
-        supabase.auth.getUser(),
-      ]);
-      setBooking(data);
-      if (user) {
-        const { data: p } = await supabase.from("profiles").select("*").eq("id", user.id).single();
-        setCurrentProfile(p);
-      }
-      setLoading(false);
-    }
-    init();
+    fetchDetail(Boolean(initialCached));
   }, [bookingId]);
 
   if (loading) {
@@ -127,6 +116,9 @@ export default function BookingDetailPage() {
         );
       }
       setIsCancelModalOpen(false);
+      invalidateCache("bookings:");
+      invalidateCache("calendar:");
+      invalidateCache("approvals");
       fetchDetail(true);
     } else {
       setFeedback({ type: "error", message: res.error || t("errors.general") });
@@ -151,6 +143,7 @@ export default function BookingDetailPage() {
     const res = await confirmReturn(itemId);
     if (res.success) {
       setFeedback({ type: "success", message: t("booking.returnConfirmedSuccess") });
+      invalidateCache("bookings:");
       fetchDetail(true);
     } else {
       setBooking(prevBooking);

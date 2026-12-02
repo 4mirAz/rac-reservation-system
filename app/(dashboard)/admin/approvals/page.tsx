@@ -5,8 +5,9 @@ import Link from "next/link";
 import { format } from "date-fns";
 import { ms as msLocale, enUS } from "date-fns/locale";
 import { useI18n } from "@/components/providers/i18n-provider";
-import { getPendingApprovals, approveBookingPart, confirmCancelRequest } from "@/actions/bookings";
-import { createClient } from "@/lib/supabase/client";
+import { useCurrentUser } from "@/components/providers/user-provider";
+import { getPendingApprovals, approveBookingPart } from "@/actions/bookings";
+import { getCached, setCached, invalidateCache } from "@/lib/client-cache";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -15,11 +16,13 @@ import { CheckSquare, Check, X, Calendar, Clock, DoorOpen, Laptop, AlertCircle, 
 
 export default function AdminApprovalsPage() {
   const { t, locale } = useI18n();
+  const { profile } = useCurrentUser();
   const dateLocale = locale === "ms" ? msLocale : enUS;
+  const userRole = profile?.role || "staff";
 
-  const [approvals, setApprovals] = useState<any[]>([]);
-  const [userRole, setUserRole] = useState<string>("staff");
-  const [loading, setLoading] = useState(true);
+  const initialCached = getCached<any[]>("approvals");
+  const [approvals, setApprovals] = useState<any[]>(initialCached ?? []);
+  const [loading, setLoading] = useState(!initialCached);
 
   // Modal Penolakan (Sebab Wajib)
   const [rejectModal, setRejectModal] = useState<{
@@ -32,21 +35,18 @@ export default function AdminApprovalsPage() {
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
   useEffect(() => {
+    let active = true;
     async function init() {
-      setLoading(true);
-      const supabase = createClient();
-      const [data, { data: { user } }] = await Promise.all([
-        getPendingApprovals(),
-        supabase.auth.getUser(),
-      ]);
+      const data = await getPendingApprovals();
+      if (!active) return;
+      setCached("approvals", data);
       setApprovals(data);
-      if (user) {
-        const { data: p } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-        if (p?.role) setUserRole(p.role);
-      }
       setLoading(false);
     }
     init();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleApprove = async (bookingId: string, part: "room" | "equipment") => {
@@ -56,7 +56,9 @@ export default function AdminApprovalsPage() {
 
     // Optimistic removal for instant UI response (0ms delay)
     const prevApprovals = [...approvals];
-    setApprovals((prev) => prev.filter((a) => !(a.booking_id === bookingId && a.part === part)));
+    const updated = approvals.filter((a) => !(a.booking_id === bookingId && a.part === part));
+    setApprovals(updated);
+    setCached("approvals", updated);
 
     const res = await approveBookingPart({
       bookingId,
@@ -66,9 +68,15 @@ export default function AdminApprovalsPage() {
 
     if (res.success) {
       setFeedback({ type: "success", message: t("approvals.approvedSuccess") });
-      getPendingApprovals().then(setApprovals);
+      invalidateCache("calendar:");
+      invalidateCache("bookings:");
+      getPendingApprovals().then((fresh) => {
+        setCached("approvals", fresh);
+        setApprovals(fresh);
+      });
     } else {
       setApprovals(prevApprovals);
+      setCached("approvals", prevApprovals);
       setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
     setApprovingKey(null);
@@ -91,7 +99,9 @@ export default function AdminApprovalsPage() {
 
     // Optimistic removal
     const prevApprovals = [...approvals];
-    setApprovals((prev) => prev.filter((a) => !(a.booking_id === bookingId && a.part === part)));
+    const updated = approvals.filter((a) => !(a.booking_id === bookingId && a.part === part));
+    setApprovals(updated);
+    setCached("approvals", updated);
     setRejectModal(null);
 
     const res = await approveBookingPart({
@@ -104,9 +114,15 @@ export default function AdminApprovalsPage() {
     if (res.success) {
       setFeedback({ type: "success", message: t("approvals.rejectedSuccess") });
       setRejectNote("");
-      getPendingApprovals().then(setApprovals);
+      invalidateCache("calendar:");
+      invalidateCache("bookings:");
+      getPendingApprovals().then((fresh) => {
+        setCached("approvals", fresh);
+        setApprovals(fresh);
+      });
     } else {
       setApprovals(prevApprovals);
+      setCached("approvals", prevApprovals);
       setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
     setSubmitting(false);

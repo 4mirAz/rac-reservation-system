@@ -8,6 +8,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
@@ -216,6 +217,7 @@ export async function signInStaff(input: LoginInput): Promise<ActionResult<{ use
       };
     }
 
+    cookies().delete("rac_auth_cache");
     revalidatePath("/", "layout");
     return {
       success: true,
@@ -369,6 +371,7 @@ export async function signInDemoRole(
       { onConflict: "id" }
     );
 
+    cookies().delete("rac_auth_cache");
     revalidatePath("/", "layout");
     return {
       success: true,
@@ -393,6 +396,7 @@ export async function signInDemoRole(
 export async function signOutStaff() {
   const supabase = createClient();
   await supabase.auth.signOut();
+  cookies().delete("rac_auth_cache");
   revalidatePath("/", "layout");
   redirect("/login");
 }

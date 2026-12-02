@@ -8,44 +8,28 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { updateProfile } from "@/actions/auth";
-import { createClient } from "@/lib/supabase/client";
+import { useCurrentUser } from "@/components/providers/user-provider";
 import { User, Mail, Building, Phone, Shield, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 
 export default function ProfilePage() {
   const { t, locale, setLocale } = useI18n();
+  const { profile, setProfile } = useCurrentUser();
 
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [profile, setProfile] = useState<any>(null);
 
-  const [fullName, setFullName] = useState("");
-  const [department, setDepartment] = useState("");
-  const [phone, setPhone] = useState("");
+  const [fullName, setFullName] = useState(profile?.full_name || "");
+  const [department, setDepartment] = useState(profile?.department || "");
+  const [phone, setPhone] = useState(profile?.phone || "");
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    async function loadProfile() {
-      const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        const { data } = await supabase
-          .from("profiles")
-          .select("*")
-          .eq("id", user.id)
-          .single();
-
-        if (data) {
-          setProfile(data);
-          setFullName(data.full_name || "");
-          setDepartment(data.department || "");
-          setPhone(data.phone || "");
-        }
-      }
-      setLoading(false);
+    if (profile) {
+      setFullName(profile.full_name || "");
+      setDepartment(profile.department || "");
+      setPhone(profile.phone || "");
     }
-    loadProfile();
-  }, []);
+  }, [profile]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -61,21 +45,23 @@ export default function ProfilePage() {
     });
 
     if (res.success) {
+      setProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              full_name: fullName,
+              department,
+              phone,
+              preferred_language: locale,
+            }
+          : prev
+      );
       setSuccessMsg(t("profile.updateSuccess"));
     } else {
       setErrorMsg(res.error || t("profile.updateError"));
     }
     setSaving(false);
   };
-
-  if (loading) {
-    return (
-      <div className="flex h-64 items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C]" />
-        <span className="ml-2 text-sm text-[#5B6472]">{t("common.loading")}</span>
-      </div>
-    );
-  }
 
   return (
     <div className="space-y-6">

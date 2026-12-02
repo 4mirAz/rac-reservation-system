@@ -6,8 +6,9 @@ import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { ms as msLocale, enUS } from "date-fns/locale";
 import { useI18n } from "@/components/providers/i18n-provider";
-import { getMyBookings, cancelBooking } from "@/actions/bookings";
-import { createClient } from "@/lib/supabase/client";
+import { useCurrentUser } from "@/components/providers/user-provider";
+import { getMyBookings } from "@/actions/bookings";
+import { getCached, setCached } from "@/lib/client-cache";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -16,15 +17,18 @@ import { BookmarkCheck, Search, Calendar, Clock, DoorOpen, Laptop, ArrowRight, X
 
 export default function BookingsPage() {
   const { t, locale } = useI18n();
+  const { profile } = useCurrentUser();
   const router = useRouter();
   const dateLocale = locale === "ms" ? msLocale : enUS;
 
-  const [bookings, setBookings] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [statusFilter, setStatusFilter] = useState("all");
   const [search, setSearch] = useState("");
-  const roleCheckedRef = React.useRef(false);
+  const cacheKey = `bookings:${statusFilter}:${search}`;
+  const initialCached = getCached<any[]>(cacheKey);
+
+  const [bookings, setBookings] = useState<any[]>(initialCached ?? []);
+  const [loading, setLoading] = useState(!initialCached);
+  const [refreshing, setRefreshing] = useState(false);
 
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
@@ -35,38 +39,26 @@ export default function BookingsPage() {
       status: statusFilter,
       search: search || undefined,
     });
+    setCached(`bookings:${statusFilter}:${search}`, data);
     setBookings(data);
     setLoading(false);
     setRefreshing(false);
   };
 
   useEffect(() => {
-    async function init() {
-      if (!roleCheckedRef.current) {
-        const supabase = createClient();
-        const [{ data: { user } }, data] = await Promise.all([
-          supabase.auth.getUser(),
-          getMyBookings({
-            status: statusFilter,
-            search: search || undefined,
-          }),
-        ]);
-        if (user) {
-          const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-          if (profile?.role === "admin" || profile?.role === "it_admin") {
-            router.replace("/admin/approvals");
-            return;
-          }
-        }
-        roleCheckedRef.current = true;
-        setBookings(data);
-        setLoading(false);
-      } else {
-        fetchBookings(true);
-      }
+    if (profile && (profile.role === "admin" || profile.role === "it_admin")) {
+      router.replace("/admin/approvals");
+      return;
     }
-    init();
-  }, [statusFilter]);
+    const cached = getCached<any[]>(`bookings:${statusFilter}:${search}`);
+    if (cached) {
+      setBookings(cached);
+      setLoading(false);
+      fetchBookings(true);
+    } else {
+      fetchBookings(bookings.length > 0);
+    }
+  }, [statusFilter, profile?.role]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();

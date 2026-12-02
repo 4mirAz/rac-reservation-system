@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { getReport, exportReportCSV, type ReportData } from "@/actions/reports";
+import { getCached, setCached } from "@/lib/client-cache";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -11,18 +12,24 @@ import { FileBarChart2, Download, ShieldAlert, CheckCircle2, Clock, XCircle, Tre
 export default function ReportsPage() {
   const { t } = useI18n();
 
-  const [data, setData] = useState<ReportData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const initialCached = getCached<ReportData>("reports");
+  const [data, setData] = useState<ReportData | null>(initialCached ?? null);
+  const [loading, setLoading] = useState(!initialCached);
   const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
+    let active = true;
     async function load() {
-      setLoading(true);
       const res = await getReport();
+      if (!active) return;
+      setCached("reports", res);
       setData(res);
       setLoading(false);
     }
     load();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleExport = async () => {

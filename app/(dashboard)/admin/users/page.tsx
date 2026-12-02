@@ -2,8 +2,9 @@
 
 import React, { useState, useEffect } from "react";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { useCurrentUser } from "@/components/providers/user-provider";
 import { getUsersList, activateUser, updateUserStatusAndRole } from "@/actions/auth";
-import { createClient } from "@/lib/supabase/client";
+import { getCached, setCached } from "@/lib/client-cache";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -17,31 +18,25 @@ import { Shield, Check, MoreVertical, Ban, CheckCircle2, AlertCircle, Loader2 } 
 
 export default function AdminUsersPage() {
   const { t, locale } = useI18n();
-  const [users, setUsers] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const { profile } = useCurrentUser();
+  const currentUserId = profile?.id || null;
+
+  const initialCached = getCached<any[]>("admin-users");
+  const [users, setUsers] = useState<any[]>(initialCached ?? []);
+  const [loading, setLoading] = useState(!initialCached);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
   const fetchUsers = async (silent = false) => {
     if (!silent) setLoading(true);
     const list = await getUsersList();
+    setCached("admin-users", list);
     setUsers(list);
     if (!silent) setLoading(false);
   };
 
   useEffect(() => {
-    async function init() {
-      const supabase = createClient();
-      const [{ data: { user } }, list] = await Promise.all([
-        supabase.auth.getUser(),
-        getUsersList(),
-      ]);
-      if (user) setCurrentUserId(user.id);
-      setUsers(list);
-      setLoading(false);
-    }
-    init();
+    fetchUsers(Boolean(initialCached));
   }, []);
 
   const handleActivate = async (userId: string) => {

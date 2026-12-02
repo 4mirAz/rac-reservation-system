@@ -6,6 +6,7 @@ import { format } from "date-fns";
 import { ms as msLocale, enUS } from "date-fns/locale";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { listNotifications, markNotificationRead, markAllNotificationsRead } from "@/actions/notifications";
+import { getCached, setCached } from "@/lib/client-cache";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -15,37 +16,43 @@ export default function NotificationsPage() {
   const { t, locale } = useI18n();
   const dateLocale = locale === "ms" ? msLocale : enUS;
 
-  const [notifs, setNotifs] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialCached = getCached<any[]>("notifications");
+  const [notifs, setNotifs] = useState<any[]>(initialCached ?? []);
+  const [loading, setLoading] = useState(!initialCached);
 
   const fetchNotifs = async (silent = false) => {
     if (!silent) setLoading(true);
     const data = await listNotifications();
+    setCached("notifications", data);
     setNotifs(data);
     if (!silent) setLoading(false);
   };
 
   useEffect(() => {
-    fetchNotifs();
+    fetchNotifs(Boolean(initialCached));
   }, []);
 
   const handleMarkAll = async () => {
     const prev = [...notifs];
-    setNotifs((items) => items.map((n) => ({ ...n, is_read: true })));
+    const updated = notifs.map((n) => ({ ...n, is_read: true }));
+    setNotifs(updated);
+    setCached("notifications", updated);
     const res = await markAllNotificationsRead();
     if (!res?.success) {
       setNotifs(prev);
+      setCached("notifications", prev);
     }
   };
 
   const handleMarkOne = async (id: string) => {
     const prev = [...notifs];
-    setNotifs((items) =>
-      items.map((n) => (n.id === id ? { ...n, is_read: true } : n))
-    );
+    const updated = notifs.map((n) => (n.id === id ? { ...n, is_read: true } : n));
+    setNotifs(updated);
+    setCached("notifications", updated);
     const res = await markNotificationRead(id);
     if (!res?.success) {
       setNotifs(prev);
+      setCached("notifications", prev);
     }
   };
 

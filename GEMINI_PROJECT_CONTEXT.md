@@ -65,6 +65,7 @@ components/layout/header.tsx
 components/layout/language-toggle.tsx
 components/layout/sidebar.tsx
 components/providers/i18n-provider.tsx
+components/providers/user-provider.tsx
 components/resource/resource-card.tsx
 components/resource/resource-filter.tsx
 components/ui/avatar.tsx
@@ -84,6 +85,7 @@ contex/DESIGN-SYSTEM.md
 contex/PRD.md
 contex/README.md
 generate-gemini-context.bat
+lib/client-cache.ts
 lib/i18n/en.json
 lib/i18n/index.ts
 lib/i18n/ms.json
@@ -112,7 +114,7 @@ tsconfig.json
 
 ---
 
-## 3. Source Code Files (78 files)
+## 3. Source Code Files (80 files)
 
 
 ### File: `.agents/skills/anti-ai-slop/SKILL.md`
@@ -220,6 +222,7 @@ description: Elite taste and visual design system, high aesthetic standards, int
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
@@ -428,6 +431,7 @@ export async function signInStaff(input: LoginInput): Promise<ActionResult<{ use
       };
     }
 
+    cookies().delete("rac_auth_cache");
     revalidatePath("/", "layout");
     return {
       success: true,
@@ -581,6 +585,7 @@ export async function signInDemoRole(
       { onConflict: "id" }
     );
 
+    cookies().delete("rac_auth_cache");
     revalidatePath("/", "layout");
     return {
       success: true,
@@ -605,6 +610,7 @@ export async function signInDemoRole(
 export async function signOutStaff() {
   const supabase = createClient();
   await supabase.auth.signOut();
+  cookies().delete("rac_auth_cache");
   revalidatePath("/", "layout");
   redirect("/login");
 }
@@ -3293,8 +3299,9 @@ import Link from "next/link";
 import { format } from "date-fns";
 import { ms as msLocale, enUS } from "date-fns/locale";
 import { useI18n } from "@/components/providers/i18n-provider";
-import { getPendingApprovals, approveBookingPart, confirmCancelRequest } from "@/actions/bookings";
-import { createClient } from "@/lib/supabase/client";
+import { useCurrentUser } from "@/components/providers/user-provider";
+import { getPendingApprovals, approveBookingPart } from "@/actions/bookings";
+import { getCached, setCached, invalidateCache } from "@/lib/client-cache";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -3303,11 +3310,13 @@ import { CheckSquare, Check, X, Calendar, Clock, DoorOpen, Laptop, AlertCircle, 
 
 export default function AdminApprovalsPage() {
   const { t, locale } = useI18n();
+  const { profile } = useCurrentUser();
   const dateLocale = locale === "ms" ? msLocale : enUS;
+  const userRole = profile?.role || "staff";
 
-  const [approvals, setApprovals] = useState<any[]>([]);
-  const [userRole, setUserRole] = useState<string>("staff");
-  const [loading, setLoading] = useState(true);
+  const initialCached = getCached<any[]>("approvals");
+  const [approvals, setApprovals] = useState<any[]>(initialCached ?? []);
+  const [loading, setLoading] = useState(!initialCached);
 
   // Modal Penolakan (Sebab Wajib)
   const [rejectModal, setRejectModal] = useState<{
@@ -3320,21 +3329,18 @@ export default function AdminApprovalsPage() {
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
   useEffect(() => {
+    let active = true;
     async function init() {
-      setLoading(true);
-      const supabase = createClient();
-      const [data, { data: { user } }] = await Promise.all([
-        getPendingApprovals(),
-        supabase.auth.getUser(),
-      ]);
+      const data = await getPendingApprovals();
+      if (!active) return;
+      setCached("approvals", data);
       setApprovals(data);
-      if (user) {
-        const { data: p } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-        if (p?.role) setUserRole(p.role);
-      }
       setLoading(false);
     }
     init();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleApprove = async (bookingId: string, part: "room" | "equipment") => {
@@ -3344,7 +3350,9 @@ export default function AdminApprovalsPage() {
 
     // Optimistic removal for instant UI response (0ms delay)
     const prevApprovals = [...approvals];
-    setApprovals((prev) => prev.filter((a) => !(a.booking_id === bookingId && a.part === part)));
+    const updated = approvals.filter((a) => !(a.booking_id === bookingId && a.part === part));
+    setApprovals(updated);
+    setCached("approvals", updated);
 
     const res = await approveBookingPart({
       bookingId,
@@ -3354,9 +3362,15 @@ export default function AdminApprovalsPage() {
 
     if (res.success) {
       setFeedback({ type: "success", message: t("approvals.approvedSuccess") });
-      getPendingApprovals().then(setApprovals);
+      invalidateCache("calendar:");
+      invalidateCache("bookings:");
+      getPendingApprovals().then((fresh) => {
+        setCached("approvals", fresh);
+        setApprovals(fresh);
+      });
     } else {
       setApprovals(prevApprovals);
+      setCached("approvals", prevApprovals);
       setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
     setApprovingKey(null);
@@ -3379,7 +3393,9 @@ export default function AdminApprovalsPage() {
 
     // Optimistic removal
     const prevApprovals = [...approvals];
-    setApprovals((prev) => prev.filter((a) => !(a.booking_id === bookingId && a.part === part)));
+    const updated = approvals.filter((a) => !(a.booking_id === bookingId && a.part === part));
+    setApprovals(updated);
+    setCached("approvals", updated);
     setRejectModal(null);
 
     const res = await approveBookingPart({
@@ -3392,9 +3408,15 @@ export default function AdminApprovalsPage() {
     if (res.success) {
       setFeedback({ type: "success", message: t("approvals.rejectedSuccess") });
       setRejectNote("");
-      getPendingApprovals().then(setApprovals);
+      invalidateCache("calendar:");
+      invalidateCache("bookings:");
+      getPendingApprovals().then((fresh) => {
+        setCached("approvals", fresh);
+        setApprovals(fresh);
+      });
     } else {
       setApprovals(prevApprovals);
+      setCached("approvals", prevApprovals);
       setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
     setSubmitting(false);
@@ -3627,8 +3649,9 @@ export default function AdminApprovalsPage() {
 
 import React, { useState, useEffect } from "react";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { useCurrentUser } from "@/components/providers/user-provider";
 import { listResources, createResource, updateResource, deleteResource, type ResourceInput } from "@/actions/resources";
-import { createClient } from "@/lib/supabase/client";
+import { getCached, setCached } from "@/lib/client-cache";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -3638,9 +3661,12 @@ import { Settings2, Plus, Edit2, Trash2, CheckCircle2, AlertCircle, Loader2, X }
 
 export default function AdminResourcesPage() {
   const { t, locale } = useI18n();
-  const [resources, setResources] = useState<any[]>([]);
-  const [userRole, setUserRole] = useState<string>("staff");
-  const [loading, setLoading] = useState(true);
+  const { profile } = useCurrentUser();
+  const userRole = profile?.role || "staff";
+
+  const initialCached = getCached<any[]>("resources");
+  const [resources, setResources] = useState<any[]>(initialCached ?? []);
+  const [loading, setLoading] = useState(!initialCached);
 
   // Modal dialog states
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -3648,7 +3674,9 @@ export default function AdminResourcesPage() {
 
   // Form states
   const [name, setName] = useState("");
-  const [type, setType] = useState<"meeting_room" | "equipment">("meeting_room");
+  const [type, setType] = useState<"meeting_room" | "equipment">(
+    userRole === "it_admin" ? "equipment" : "meeting_room"
+  );
   const [capacity, setCapacity] = useState<number>(10);
   const [totalQuantity, setTotalQuantity] = useState<number>(1);
   const [location, setLocation] = useState("");
@@ -3661,29 +3689,15 @@ export default function AdminResourcesPage() {
   const fetchResources = async (silent = false) => {
     if (!silent) setLoading(true);
     const data = await listResources();
+    setCached("resources", data);
     setResources(data);
     if (!silent) setLoading(false);
   };
 
   useEffect(() => {
-    async function init() {
-      const supabase = createClient();
-      const [data, { data: { user } }] = await Promise.all([
-        listResources(),
-        supabase.auth.getUser(),
-      ]);
-      setResources(data);
-      if (user) {
-        const { data: p } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-        if (p?.role) {
-          setUserRole(p.role);
-          if (p.role === "it_admin") setType("equipment");
-        }
-      }
-      setLoading(false);
-    }
-    init();
-  }, []);
+    if (userRole === "it_admin") setType("equipment");
+    fetchResources(Boolean(initialCached));
+  }, [userRole]);
 
   const handleOpenAdd = () => {
     setEditingId(null);
@@ -4049,8 +4063,9 @@ export default function AdminResourcesPage() {
 
 import React, { useState, useEffect } from "react";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { useCurrentUser } from "@/components/providers/user-provider";
 import { getUsersList, activateUser, updateUserStatusAndRole } from "@/actions/auth";
-import { createClient } from "@/lib/supabase/client";
+import { getCached, setCached } from "@/lib/client-cache";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -4064,31 +4079,25 @@ import { Shield, Check, MoreVertical, Ban, CheckCircle2, AlertCircle, Loader2 } 
 
 export default function AdminUsersPage() {
   const { t, locale } = useI18n();
-  const [users, setUsers] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const { profile } = useCurrentUser();
+  const currentUserId = profile?.id || null;
+
+  const initialCached = getCached<any[]>("admin-users");
+  const [users, setUsers] = useState<any[]>(initialCached ?? []);
+  const [loading, setLoading] = useState(!initialCached);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
   const fetchUsers = async (silent = false) => {
     if (!silent) setLoading(true);
     const list = await getUsersList();
+    setCached("admin-users", list);
     setUsers(list);
     if (!silent) setLoading(false);
   };
 
   useEffect(() => {
-    async function init() {
-      const supabase = createClient();
-      const [{ data: { user } }, list] = await Promise.all([
-        supabase.auth.getUser(),
-        getUsersList(),
-      ]);
-      if (user) setCurrentUserId(user.id);
-      setUsers(list);
-      setLoading(false);
-    }
-    init();
+    fetchUsers(Boolean(initialCached));
   }, []);
 
   const handleActivate = async (userId: string) => {
@@ -4360,8 +4369,9 @@ import { useParams, useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { ms as msLocale, enUS } from "date-fns/locale";
 import { useI18n } from "@/components/providers/i18n-provider";
-import { getBookingDetail, cancelBooking, confirmReturn, approveBookingPart } from "@/actions/bookings";
-import { createClient } from "@/lib/supabase/client";
+import { useCurrentUser } from "@/components/providers/user-provider";
+import { getBookingDetail, cancelBooking, confirmReturn } from "@/actions/bookings";
+import { getCached, setCached, invalidateCache } from "@/lib/client-cache";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -4385,14 +4395,15 @@ import {
 
 export default function BookingDetailPage() {
   const { t, locale } = useI18n();
+  const { profile: currentProfile } = useCurrentUser();
   const dateLocale = locale === "ms" ? msLocale : enUS;
   const params = useParams();
   const router = useRouter();
   const bookingId = params.id as string;
 
-  const [booking, setBooking] = useState<any>(null);
-  const [currentProfile, setCurrentProfile] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const initialCached = getCached<any>(`booking:${bookingId}`);
+  const [booking, setBooking] = useState<any>(initialCached ?? null);
+  const [loading, setLoading] = useState(!initialCached);
 
   // State pembatalan
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
@@ -4403,26 +4414,13 @@ export default function BookingDetailPage() {
   const fetchDetail = async (silent = false) => {
     if (!silent) setLoading(true);
     const data = await getBookingDetail(bookingId);
+    if (data) setCached(`booking:${bookingId}`, data);
     setBooking(data);
     if (!silent) setLoading(false);
   };
 
   useEffect(() => {
-    async function init() {
-      setLoading(true);
-      const supabase = createClient();
-      const [data, { data: { user } }] = await Promise.all([
-        getBookingDetail(bookingId),
-        supabase.auth.getUser(),
-      ]);
-      setBooking(data);
-      if (user) {
-        const { data: p } = await supabase.from("profiles").select("*").eq("id", user.id).single();
-        setCurrentProfile(p);
-      }
-      setLoading(false);
-    }
-    init();
+    fetchDetail(Boolean(initialCached));
   }, [bookingId]);
 
   if (loading) {
@@ -4481,6 +4479,9 @@ export default function BookingDetailPage() {
         );
       }
       setIsCancelModalOpen(false);
+      invalidateCache("bookings:");
+      invalidateCache("calendar:");
+      invalidateCache("approvals");
       fetchDetail(true);
     } else {
       setFeedback({ type: "error", message: res.error || t("errors.general") });
@@ -4505,6 +4506,7 @@ export default function BookingDetailPage() {
     const res = await confirmReturn(itemId);
     if (res.success) {
       setFeedback({ type: "success", message: t("booking.returnConfirmedSuccess") });
+      invalidateCache("bookings:");
       fetchDetail(true);
     } else {
       setBooking(prevBooking);
@@ -4847,8 +4849,9 @@ import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { ms as msLocale, enUS } from "date-fns/locale";
 import { useI18n } from "@/components/providers/i18n-provider";
-import { getMyBookings, cancelBooking } from "@/actions/bookings";
-import { createClient } from "@/lib/supabase/client";
+import { useCurrentUser } from "@/components/providers/user-provider";
+import { getMyBookings } from "@/actions/bookings";
+import { getCached, setCached } from "@/lib/client-cache";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -4857,15 +4860,18 @@ import { BookmarkCheck, Search, Calendar, Clock, DoorOpen, Laptop, ArrowRight, X
 
 export default function BookingsPage() {
   const { t, locale } = useI18n();
+  const { profile } = useCurrentUser();
   const router = useRouter();
   const dateLocale = locale === "ms" ? msLocale : enUS;
 
-  const [bookings, setBookings] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [statusFilter, setStatusFilter] = useState("all");
   const [search, setSearch] = useState("");
-  const roleCheckedRef = React.useRef(false);
+  const cacheKey = `bookings:${statusFilter}:${search}`;
+  const initialCached = getCached<any[]>(cacheKey);
+
+  const [bookings, setBookings] = useState<any[]>(initialCached ?? []);
+  const [loading, setLoading] = useState(!initialCached);
+  const [refreshing, setRefreshing] = useState(false);
 
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
@@ -4876,38 +4882,26 @@ export default function BookingsPage() {
       status: statusFilter,
       search: search || undefined,
     });
+    setCached(`bookings:${statusFilter}:${search}`, data);
     setBookings(data);
     setLoading(false);
     setRefreshing(false);
   };
 
   useEffect(() => {
-    async function init() {
-      if (!roleCheckedRef.current) {
-        const supabase = createClient();
-        const [{ data: { user } }, data] = await Promise.all([
-          supabase.auth.getUser(),
-          getMyBookings({
-            status: statusFilter,
-            search: search || undefined,
-          }),
-        ]);
-        if (user) {
-          const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-          if (profile?.role === "admin" || profile?.role === "it_admin") {
-            router.replace("/admin/approvals");
-            return;
-          }
-        }
-        roleCheckedRef.current = true;
-        setBookings(data);
-        setLoading(false);
-      } else {
-        fetchBookings(true);
-      }
+    if (profile && (profile.role === "admin" || profile.role === "it_admin")) {
+      router.replace("/admin/approvals");
+      return;
     }
-    init();
-  }, [statusFilter]);
+    const cached = getCached<any[]>(`bookings:${statusFilter}:${search}`);
+    if (cached) {
+      setBookings(cached);
+      setLoading(false);
+      fetchBookings(true);
+    } else {
+      fetchBookings(bookings.length > 0);
+    }
+  }, [statusFilter, profile?.role]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -5112,7 +5106,8 @@ export default function BookingsPage() {
 import React, { useState, useEffect } from "react";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { listResources } from "@/actions/resources";
-import { createClient } from "@/lib/supabase/client";
+import { useCurrentUser } from "@/components/providers/user-provider";
+import { getCached, setCached, invalidateCache } from "@/lib/client-cache";
 import { CalendarView } from "@/components/calendar/calendar-view";
 import { BookingDrawer } from "@/components/booking/booking-drawer";
 import { Button } from "@/components/ui/button";
@@ -5120,9 +5115,19 @@ import { Plus, CalendarDays, Loader2 } from "lucide-react";
 
 export default function CalendarPage() {
   const { t } = useI18n();
-  const [resources, setResources] = useState<any[]>([]);
-  const [profile, setProfile] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const { profile } = useCurrentUser();
+
+  const initialAllResources = getCached<any[]>("resources");
+  const filterByRole = (list: any[]) => {
+    if (profile?.role === "admin") return list.filter((r) => r.type === "meeting_room");
+    if (profile?.role === "it_admin") return list.filter((r) => r.type === "equipment");
+    return list;
+  };
+
+  const [resources, setResources] = useState<any[]>(
+    initialAllResources ? filterByRole(initialAllResources) : []
+  );
+  const [loading, setLoading] = useState(!initialAllResources);
 
   // State untuk Modal Tempahan (hanya untuk staf)
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
@@ -5132,41 +5137,19 @@ export default function CalendarPage() {
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
+    let active = true;
     async function loadData() {
-      setLoading(true);
-      const supabase = createClient();
-      const [res, { data: { user } }] = await Promise.all([
-        listResources(),
-        supabase.auth.getUser(),
-      ]);
-      let userProfile: any = null;
-
-      if (user) {
-        const { data: prof } = await supabase
-          .from("profiles")
-          .select("role, status, full_name")
-          .eq("id", user.id)
-          .single();
-        userProfile = prof;
-        setProfile(prof);
-      }
-
-      // Tapis sumber mengikut peranan untuk mengelakkan kekeliruan:
-      // Admin: Pantauan 10 bilik mesyuarat
-      // IT Admin: Pantauan alatan IT
-      // Staff: Semua sumber untuk membuat tempahan
-      if (userProfile?.role === "admin") {
-        setResources(res.filter((r) => r.type === "meeting_room"));
-      } else if (userProfile?.role === "it_admin") {
-        setResources(res.filter((r) => r.type === "equipment"));
-      } else {
-        setResources(res);
-      }
-
+      const res = await listResources();
+      if (!active) return;
+      setCached("resources", res);
+      setResources(filterByRole(res));
       setLoading(false);
     }
     loadData();
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [profile?.role]);
 
   const handleSlotClick = (date: Date, hour: number, _minute: number, resourceId?: string) => {
     if (profile?.role === "staff") {
@@ -5249,6 +5232,8 @@ export default function CalendarPage() {
           initialHour={drawerHour}
           initialResourceId={drawerResourceId}
           onSuccess={() => {
+            invalidateCache("calendar:");
+            invalidateCache("bookings:");
             setRefreshKey((k) => k + 1);
           }}
         />
@@ -5268,6 +5253,7 @@ import { getCurrentProfile } from "@/actions/auth";
 import { getUnreadNotificationCount } from "@/actions/notifications";
 import { Header } from "@/components/layout/header";
 import { Sidebar } from "@/components/layout/sidebar";
+import { UserProvider } from "@/components/providers/user-provider";
 
 export default async function DashboardLayout({
   children,
@@ -5280,25 +5266,27 @@ export default async function DashboardLayout({
   ]);
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F4F5F7]">
-      {/* Header Utama RAC */}
-      <Header user={profile} unreadCount={unreadCount} />
+    <UserProvider initialProfile={profile}>
+      <div className="flex min-h-screen flex-col bg-[#F4F5F7]">
+        {/* Header Utama RAC */}
+        <Header user={profile} unreadCount={unreadCount} />
 
-      <div className="flex flex-1">
-        {/* Sidebar Kiri */}
-        <Sidebar
-          userRole={profile?.role || "staff"}
-          accountStatus={profile?.status || "pending"}
-        />
+        <div className="flex flex-1">
+          {/* Sidebar Kiri */}
+          <Sidebar
+            userRole={profile?.role || "staff"}
+            accountStatus={profile?.status || "pending"}
+          />
 
-        {/* Kawasan Kandungan Halaman (Maksimum 1200px mengikut DESIGN_SYSTEM.md) */}
-        <main className="flex-1 p-4 md:p-6 lg:p-8">
-          <div className="mx-auto max-w-[1200px]">
-            {children}
-          </div>
-        </main>
+          {/* Kawasan Kandungan Halaman (Maksimum 1200px mengikut DESIGN_SYSTEM.md) */}
+          <main className="flex-1 p-4 md:p-6 lg:p-8">
+            <div className="mx-auto max-w-[1200px]">
+              {children}
+            </div>
+          </main>
+        </div>
       </div>
-    </div>
+    </UserProvider>
   );
 }
 
@@ -5316,6 +5304,7 @@ import { format } from "date-fns";
 import { ms as msLocale, enUS } from "date-fns/locale";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { listNotifications, markNotificationRead, markAllNotificationsRead } from "@/actions/notifications";
+import { getCached, setCached } from "@/lib/client-cache";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -5325,37 +5314,43 @@ export default function NotificationsPage() {
   const { t, locale } = useI18n();
   const dateLocale = locale === "ms" ? msLocale : enUS;
 
-  const [notifs, setNotifs] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialCached = getCached<any[]>("notifications");
+  const [notifs, setNotifs] = useState<any[]>(initialCached ?? []);
+  const [loading, setLoading] = useState(!initialCached);
 
   const fetchNotifs = async (silent = false) => {
     if (!silent) setLoading(true);
     const data = await listNotifications();
+    setCached("notifications", data);
     setNotifs(data);
     if (!silent) setLoading(false);
   };
 
   useEffect(() => {
-    fetchNotifs();
+    fetchNotifs(Boolean(initialCached));
   }, []);
 
   const handleMarkAll = async () => {
     const prev = [...notifs];
-    setNotifs((items) => items.map((n) => ({ ...n, is_read: true })));
+    const updated = notifs.map((n) => ({ ...n, is_read: true }));
+    setNotifs(updated);
+    setCached("notifications", updated);
     const res = await markAllNotificationsRead();
     if (!res?.success) {
       setNotifs(prev);
+      setCached("notifications", prev);
     }
   };
 
   const handleMarkOne = async (id: string) => {
     const prev = [...notifs];
-    setNotifs((items) =>
-      items.map((n) => (n.id === id ? { ...n, is_read: true } : n))
-    );
+    const updated = notifs.map((n) => (n.id === id ? { ...n, is_read: true } : n));
+    setNotifs(updated);
+    setCached("notifications", updated);
     const res = await markNotificationRead(id);
     if (!res?.success) {
       setNotifs(prev);
+      setCached("notifications", prev);
     }
   };
 
@@ -5485,44 +5480,28 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { updateProfile } from "@/actions/auth";
-import { createClient } from "@/lib/supabase/client";
+import { useCurrentUser } from "@/components/providers/user-provider";
 import { User, Mail, Building, Phone, Shield, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 
 export default function ProfilePage() {
   const { t, locale, setLocale } = useI18n();
+  const { profile, setProfile } = useCurrentUser();
 
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [profile, setProfile] = useState<any>(null);
 
-  const [fullName, setFullName] = useState("");
-  const [department, setDepartment] = useState("");
-  const [phone, setPhone] = useState("");
+  const [fullName, setFullName] = useState(profile?.full_name || "");
+  const [department, setDepartment] = useState(profile?.department || "");
+  const [phone, setPhone] = useState(profile?.phone || "");
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    async function loadProfile() {
-      const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        const { data } = await supabase
-          .from("profiles")
-          .select("*")
-          .eq("id", user.id)
-          .single();
-
-        if (data) {
-          setProfile(data);
-          setFullName(data.full_name || "");
-          setDepartment(data.department || "");
-          setPhone(data.phone || "");
-        }
-      }
-      setLoading(false);
+    if (profile) {
+      setFullName(profile.full_name || "");
+      setDepartment(profile.department || "");
+      setPhone(profile.phone || "");
     }
-    loadProfile();
-  }, []);
+  }, [profile]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -5538,21 +5517,23 @@ export default function ProfilePage() {
     });
 
     if (res.success) {
+      setProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              full_name: fullName,
+              department,
+              phone,
+              preferred_language: locale,
+            }
+          : prev
+      );
       setSuccessMsg(t("profile.updateSuccess"));
     } else {
       setErrorMsg(res.error || t("profile.updateError"));
     }
     setSaving(false);
   };
-
-  if (loading) {
-    return (
-      <div className="flex h-64 items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-[#1B3A8C]" />
-        <span className="ml-2 text-sm text-[#5B6472]">{t("common.loading")}</span>
-      </div>
-    );
-  }
 
   return (
     <div className="space-y-6">
@@ -5750,6 +5731,7 @@ export default function ProfilePage() {
 import React, { useState, useEffect } from "react";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { getReport, exportReportCSV, type ReportData } from "@/actions/reports";
+import { getCached, setCached } from "@/lib/client-cache";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -5758,18 +5740,24 @@ import { FileBarChart2, Download, ShieldAlert, CheckCircle2, Clock, XCircle, Tre
 export default function ReportsPage() {
   const { t } = useI18n();
 
-  const [data, setData] = useState<ReportData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const initialCached = getCached<ReportData>("reports");
+  const [data, setData] = useState<ReportData | null>(initialCached ?? null);
+  const [loading, setLoading] = useState(!initialCached);
   const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
+    let active = true;
     async function load() {
-      setLoading(true);
       const res = await getReport();
+      if (!active) return;
+      setCached("reports", res);
       setData(res);
       setLoading(false);
     }
     load();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleExport = async () => {
@@ -5950,6 +5938,7 @@ import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { listResources } from "@/actions/resources";
+import { getCached, setCached, invalidateCache } from "@/lib/client-cache";
 import { ResourceFilter } from "@/components/resource/resource-filter";
 import { ResourceCard } from "@/components/resource/resource-card";
 import { BookingDrawer } from "@/components/booking/booking-drawer";
@@ -5959,8 +5948,9 @@ export default function ResourcesPage() {
   const { t } = useI18n();
   const router = useRouter();
 
-  const [resources, setResources] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialCached = getCached<any[]>("resources");
+  const [resources, setResources] = useState<any[]>(initialCached ?? []);
+  const [loading, setLoading] = useState(!initialCached);
 
   // Filters
   const [filterType, setFilterType] = useState<"all" | "meeting_room" | "equipment">("all");
@@ -5971,13 +5961,18 @@ export default function ResourcesPage() {
   const [selectedResourceId, setSelectedResourceId] = useState<string | undefined>(undefined);
 
   useEffect(() => {
+    let active = true;
     async function load() {
-      setLoading(true);
       const data = await listResources();
+      if (!active) return;
+      setCached("resources", data);
       setResources(data);
       setLoading(false);
     }
     load();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const filtered = resources.filter((r) => {
@@ -6041,6 +6036,8 @@ export default function ResourcesPage() {
         resources={resources}
         initialResourceId={selectedResourceId}
         onSuccess={() => {
+          invalidateCache("calendar:");
+          invalidateCache("bookings:");
           router.push("/bookings");
         }}
       />
@@ -6062,8 +6059,9 @@ import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { ms as msLocale, enUS } from "date-fns/locale";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { useCurrentUser } from "@/components/providers/user-provider";
 import { getMyWaitingList, claimWaitingList, leaveWaitingList } from "@/actions/waiting-list";
-import { createClient } from "@/lib/supabase/client";
+import { getCached, setCached, invalidateCache } from "@/lib/client-cache";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -6071,54 +6069,50 @@ import { Clock, DoorOpen, Laptop, CheckCircle2, AlertCircle, Loader2, ArrowRight
 
 export default function WaitingListPage() {
   const { t, locale } = useI18n();
+  const { profile } = useCurrentUser();
   const router = useRouter();
   const dateLocale = locale === "ms" ? msLocale : enUS;
 
-  const [waitingItems, setWaitingItems] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialCached = getCached<any[]>("waiting-list");
+  const [waitingItems, setWaitingItems] = useState<any[]>(initialCached ?? []);
+  const [loading, setLoading] = useState(!initialCached);
   const [actionItemId, setActionItemId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
   const fetchWaiting = async (silent = false) => {
     if (!silent) setLoading(true);
     const data = await getMyWaitingList();
+    setCached("waiting-list", data);
     setWaitingItems(data);
     if (!silent) setLoading(false);
   };
 
   useEffect(() => {
-    async function init() {
-      const supabase = createClient();
-      const [{ data: { user } }, data] = await Promise.all([
-        supabase.auth.getUser(),
-        getMyWaitingList(),
-      ]);
-      if (user) {
-        const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-        if (profile?.role === "admin" || profile?.role === "it_admin") {
-          router.replace("/admin/approvals");
-          return;
-        }
-      }
-      setWaitingItems(data);
-      setLoading(false);
+    if (profile && (profile.role === "admin" || profile.role === "it_admin")) {
+      router.replace("/admin/approvals");
+      return;
     }
-    init();
-  }, []);
+    fetchWaiting(Boolean(initialCached));
+  }, [profile?.role]);
 
   const handleClaim = async (id: string) => {
     setActionItemId(id);
     setFeedback(null);
     const prev = [...waitingItems];
-    setWaitingItems((list) =>
-      list.map((item) => (item.id === id ? { ...item, status: "claimed" } : item))
+    const updated = waitingItems.map((item) =>
+      item.id === id ? { ...item, status: "claimed" } : item
     );
+    setWaitingItems(updated);
+    setCached("waiting-list", updated);
     const res = await claimWaitingList(id);
     if (res.success) {
       setFeedback({ type: "success", message: t("waitingList.claimedSuccess") });
+      invalidateCache("bookings:");
+      invalidateCache("calendar:");
       fetchWaiting(true);
     } else {
       setWaitingItems(prev);
+      setCached("waiting-list", prev);
       setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
     setActionItemId(null);
@@ -6128,12 +6122,15 @@ export default function WaitingListPage() {
     setActionItemId(id);
     setFeedback(null);
     const prev = [...waitingItems];
-    setWaitingItems((list) => list.filter((item) => item.id !== id));
+    const updated = waitingItems.filter((item) => item.id !== id);
+    setWaitingItems(updated);
+    setCached("waiting-list", updated);
     const res = await leaveWaitingList(id);
     if (res.success) {
       setFeedback({ type: "success", message: locale === "ms" ? "Anda telah keluar dari senarai menunggu." : "You have left the waiting list." });
     } else {
       setWaitingItems(prev);
+      setCached("waiting-list", prev);
       setFeedback({ type: "error", message: res.error || t("errors.general") });
     }
     setActionItemId(null);
@@ -6881,6 +6878,7 @@ import {
 import { ms as msLocale, enUS } from "date-fns/locale";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { getCalendarWeek } from "@/actions/resources";
+import { getCached, setCached, invalidateCache } from "@/lib/client-cache";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ChevronLeft, ChevronRight, Plus, Loader2 } from "lucide-react";
@@ -6907,9 +6905,12 @@ export function CalendarView({
   const [view, setView] = useState<"week" | "day" | "month">("week");
   const [currentDate, setCurrentDate] = useState<Date>(new Date());
   const [selectedResource, setSelectedResource] = useState<string>("all");
-  const [events, setEvents] = useState<any[]>([]);
+  const [events, setEvents] = useState<any[]>(() => {
+    const start = startOfWeek(new Date(), { weekStartsOn: 1 });
+    const end = endOfWeek(new Date(), { weekStartsOn: 1 });
+    return getCached<any[]>(`calendar:${start.toISOString()}_${end.toISOString()}_all`) ?? [];
+  });
   const [loading, setLoading] = useState(false);
-  const cacheRef = React.useRef<Map<string, any[]>>(new Map());
 
   // Auto switch to Day view on mobile screen width
   useEffect(() => {
@@ -6921,12 +6922,13 @@ export function CalendarView({
   // Clear cache when a booking is created/updated externally
   useEffect(() => {
     if (refreshKey > 0) {
-      cacheRef.current.clear();
+      invalidateCache("calendar:");
     }
   }, [refreshKey]);
 
   // Fetch calendar events whenever date, view, or resource filter changes
   useEffect(() => {
+    let active = true;
     async function fetchCalendar() {
       let start: Date;
       let end: Date;
@@ -6939,9 +6941,17 @@ export function CalendarView({
         end = endOfWeek(currentDate, { weekStartsOn: 1 });
       }
 
-      const cacheKey = `${start.toISOString()}_${end.toISOString()}_${selectedResource}`;
-      if (cacheRef.current.has(cacheKey)) {
-        setEvents(cacheRef.current.get(cacheKey)!);
+      const cacheKey = `calendar:${start.toISOString()}_${end.toISOString()}_${selectedResource}`;
+      const cached = getCached<any[]>(cacheKey);
+      if (cached && refreshKey === 0) {
+        setEvents(cached);
+        // Segar semula secara senyap di latar belakang supaya data sentiasa terkini
+        getCalendarWeek(start.toISOString(), end.toISOString(), selectedResource).then((fresh) => {
+          if (active) {
+            setCached(cacheKey, fresh);
+            setEvents(fresh);
+          }
+        });
         return;
       }
 
@@ -6951,11 +6961,15 @@ export function CalendarView({
         end.toISOString(),
         selectedResource
       );
-      cacheRef.current.set(cacheKey, data);
+      if (!active) return;
+      setCached(cacheKey, data);
       setEvents(data);
       setLoading(false);
     }
     fetchCalendar();
+    return () => {
+      active = false;
+    };
   }, [currentDate, selectedResource, view, refreshKey]);
 
   // Navigation handlers
@@ -8025,6 +8039,66 @@ export function I18nProvider({
 
 export function useI18n() {
   return useContext(I18nContext);
+}
+
+```
+
+---
+### File: `components/providers/user-provider.tsx`
+
+```typescript
+"use client";
+
+import React, { createContext, useContext, useState, useEffect } from "react";
+import { setCacheScope } from "@/lib/client-cache";
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  full_name: string;
+  role: "staff" | "admin" | "it_admin";
+  status: "pending" | "active" | "suspended";
+  department?: string | null;
+  phone?: string | null;
+  preferred_language?: string | null;
+}
+
+interface UserContextValue {
+  profile: UserProfile | null;
+  setProfile: React.Dispatch<React.SetStateAction<UserProfile | null>>;
+}
+
+const UserContext = createContext<UserContextValue>({
+  profile: null,
+  setProfile: () => {},
+});
+
+export function UserProvider({
+  initialProfile,
+  children,
+}: {
+  initialProfile: UserProfile | null;
+  children: React.ReactNode;
+}) {
+  const [profile, setProfile] = useState<UserProfile | null>(initialProfile);
+
+  // Selaraskan cache scope jika pengguna bertukar peranan demo atau log masuk akaun lain
+  setCacheScope(initialProfile?.id ?? null);
+
+  useEffect(() => {
+    setProfile(initialProfile);
+    setCacheScope(initialProfile?.id ?? null);
+  }, [initialProfile]);
+
+  return (
+    <UserContext.Provider value={{ profile, setProfile }}>
+      {children}
+    </UserContext.Provider>
+  );
+}
+
+export function useCurrentUser() {
+  return useContext(UserContext);
 }
 
 ```
@@ -10001,6 +10075,49 @@ pause
 ```
 
 ---
+### File: `lib/client-cache.ts`
+
+```typescript
+"use client";
+
+/**
+ * Cache memori ringan untuk data halaman dashboard (scoped mengikut userId).
+ * Membolehkan pertukaran halaman berlaku serta-merta (0ms) sambil menyegar semula di latar belakang.
+ */
+let activeUserId: string | null = null;
+const store = new Map<string, any>();
+
+export function setCacheScope(userId: string | null) {
+  if (activeUserId !== userId) {
+    store.clear();
+    activeUserId = userId;
+  }
+}
+
+export function getCached<T>(key: string): T | undefined {
+  return store.get(key) as T | undefined;
+}
+
+export function setCached<T>(key: string, value: T): T {
+  store.set(key, value);
+  return value;
+}
+
+export function invalidateCache(prefix?: string) {
+  if (!prefix) {
+    store.clear();
+    return;
+  }
+  for (const key of Array.from(store.keys())) {
+    if (key.startsWith(prefix)) {
+      store.delete(key);
+    }
+  }
+}
+
+```
+
+---
 ### File: `lib/i18n/en.json`
 
 ```json
@@ -10860,28 +10977,68 @@ export async function updateSession(request: NextRequest) {
   );
 
   const {
-    data: { user },
-  } = await supabase.auth.getUser();
+    data: { session },
+  } = await supabase.auth.getSession();
 
   const isAuthRoute = path.startsWith("/login") || path.startsWith("/register");
 
-  // Jika belum login dan cuba akses dashboard/laluan terlindung
-  if (!user && !isAuthRoute) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/login";
-    return NextResponse.redirect(url);
+  // Jika tiada session langsung dalam cookie -> tiada panggilan rangkaian diperlukan (0ms)
+  if (!session?.user) {
+    if (!isAuthRoute) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/login";
+      const redirectRes = NextResponse.redirect(url);
+      redirectRes.cookies.delete("rac_auth_cache");
+      return redirectRes;
+    }
+    return supabaseResponse;
   }
 
-  // Jika sudah login, semak status pengaktifan akaun pada setiap laluan
-  if (user) {
+  let role = "staff";
+  let status = "pending";
+  let cacheValid = false;
+
+  const rawCache = request.cookies.get("rac_auth_cache")?.value;
+  if (rawCache) {
+    const parts = rawCache.split(":");
+    if (parts.length === 4) {
+      const [cachedUserId, cachedRole, cachedStatus, cachedExp] = parts;
+      if (
+        cachedUserId === session.user.id &&
+        Date.now() < Number(cachedExp) &&
+        cachedStatus === "active"
+      ) {
+        role = cachedRole;
+        status = cachedStatus;
+        cacheValid = true;
+      }
+    }
+  }
+
+  if (!cacheValid) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      if (!isAuthRoute) {
+        const url = request.nextUrl.clone();
+        url.pathname = "/login";
+        const redirectRes = NextResponse.redirect(url);
+        redirectRes.cookies.delete("rac_auth_cache");
+        return redirectRes;
+      }
+      return supabaseResponse;
+    }
+
     const { data: profile } = await supabase
       .from("profiles")
       .select("role, status")
       .eq("id", user.id)
       .single();
 
-    const status = profile?.status || "pending";
-    const role = profile?.role || "staff";
+    status = profile?.status || "pending";
+    role = profile?.role || "staff";
 
     // Sekat mana-mana akaun yang belum diluluskan ('pending') atau digantung ('suspended')
     if (status !== "active") {
@@ -10898,36 +11055,55 @@ export async function updateSession(request: NextRequest) {
         supabaseResponse.cookies.getAll().forEach((cookie) => {
           redirectRes.cookies.set(cookie.name, cookie.value, cookie);
         });
+        redirectRes.cookies.delete("rac_auth_cache");
         return redirectRes;
       }
 
+      supabaseResponse.cookies.delete("rac_auth_cache");
       return supabaseResponse;
     }
 
-    // Jika akaun aktif dan cuba buka /login atau /register -> arahkan ikut peranan
-    if (isAuthRoute) {
+    // Cache sesi sah selama 30 saat untuk mengelak ulangan rangkaian pada setiap tukar halaman
+    const expiresAt = Date.now() + 30_000;
+    supabaseResponse.cookies.set(
+      "rac_auth_cache",
+      `${user.id}:${role}:${status}:${expiresAt}`,
+      {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        maxAge: 30,
+      }
+    );
+  }
+
+  // Jika akaun aktif dan cuba buka /login atau /register -> arahkan ikut peranan
+  if (isAuthRoute) {
+    const url = request.nextUrl.clone();
+    url.pathname = role === "admin" || role === "it_admin" ? "/admin/approvals" : "/calendar";
+    const redirectRes = NextResponse.redirect(url);
+    supabaseResponse.cookies.getAll().forEach((cookie) => {
+      redirectRes.cookies.set(cookie.name, cookie.value, cookie);
+    });
+    return redirectRes;
+  }
+
+  // Semakan RBAC: laluan /admin dan /reports hanya untuk Admin / IT Admin
+  if (path.startsWith("/admin") || path.startsWith("/reports")) {
+    // Staff dilarang akses /admin atau /reports sama sekali
+    if (role === "staff") {
       const url = request.nextUrl.clone();
-      url.pathname = role === "admin" || role === "it_admin" ? "/admin/approvals" : "/calendar";
+      url.pathname = "/calendar";
+      url.searchParams.set("error", "unauthorized_role");
       return NextResponse.redirect(url);
     }
 
-    // Semakan RBAC: laluan /admin dan /reports hanya untuk Admin / IT Admin
-    if (path.startsWith("/admin") || path.startsWith("/reports")) {
-      // Staff dilarang akses /admin atau /reports sama sekali
-      if (role === "staff") {
-        const url = request.nextUrl.clone();
-        url.pathname = "/calendar";
-        url.searchParams.set("error", "unauthorized_role");
-        return NextResponse.redirect(url);
-      }
-
-      // Untuk /admin/users: hanya Admin sahaja
-      if (path.startsWith("/admin/users") && role !== "admin") {
-        const url = request.nextUrl.clone();
-        url.pathname = "/calendar";
-        url.searchParams.set("error", "admin_only");
-        return NextResponse.redirect(url);
-      }
+    // Untuk /admin/users: hanya Admin sahaja
+    if (path.startsWith("/admin/users") && role !== "admin") {
+      const url = request.nextUrl.clone();
+      url.pathname = "/calendar";
+      url.searchParams.set("error", "admin_only");
+      return NextResponse.redirect(url);
     }
   }
 
