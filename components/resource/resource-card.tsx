@@ -1,7 +1,9 @@
 "use client";
 
 import React from "react";
+import Image from "next/image";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { getResourceImage } from "@/lib/resource-images";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,80 +26,90 @@ interface ResourceCardProps {
 export function ResourceCard({ resource, onSelectForBooking }: ResourceCardProps) {
   const { t } = useI18n();
   const isRoom = resource.type === "meeting_room";
+  const imageSrc = getResourceImage(resource);
 
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "active":
-        return <Badge variant="approved">{t("resource.activeStatus")}</Badge>;
+        return <Badge variant="approved" className="shadow-xs">{t("resource.activeStatus")}</Badge>;
       case "maintenance":
-        return <Badge variant="pending">{t("resource.maintenanceStatus")}</Badge>;
+        return <Badge variant="pending" className="shadow-xs">{t("resource.maintenanceStatus")}</Badge>;
       case "damaged":
-        return <Badge variant="rejected">{t("resource.damagedStatus")}</Badge>;
+        return <Badge variant="rejected" className="shadow-xs">{t("resource.damagedStatus")}</Badge>;
       default:
-        return <Badge variant="cancelled">{t("resource.inactiveStatus")}</Badge>;
+        return <Badge variant="cancelled" className="shadow-xs">{t("resource.inactiveStatus")}</Badge>;
     }
   };
 
   return (
-    <Card className="flex flex-col justify-between transition-shadow hover:shadow-md">
-      <CardHeader className="pb-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-[#1B3A8C]/10 text-[#1B3A8C]">
-              {isRoom ? <DoorOpen className="h-5 w-5" /> : <Laptop className="h-5 w-5" />}
-            </div>
-            <div>
-              <CardTitle className="text-sm font-semibold">{resource.name}</CardTitle>
-              <span className="text-[11px] text-[#5B6472]">
-                {isRoom ? t("resource.meetingRooms") : t("resource.equipments")}
+    <Card className="group flex flex-col justify-between overflow-hidden border-[#E2E5EC] bg-white transition-all hover:border-[#1B3A8C]/40 hover:shadow-md">
+      <div>
+        {/* Gambar Sumber 16:9 */}
+        <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#F4F5F7] border-b border-[#E2E5EC]">
+          <Image
+            src={imageSrc}
+            alt={resource.name}
+            fill
+            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+            className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+          />
+          <div className="absolute top-2.5 right-2.5">
+            {getStatusBadge(resource.status)}
+          </div>
+          <div className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 rounded-md bg-white/95 px-2 py-1 text-[10px] font-semibold text-[#1B3A8C] shadow-xs border border-[#E2E5EC]">
+            {isRoom ? <DoorOpen className="h-3 w-3" /> : <Laptop className="h-3 w-3" />}
+            <span>{isRoom ? t("resource.meetingRooms") : t("resource.equipments")}</span>
+          </div>
+        </div>
+
+        <CardHeader className="pb-2.5 pt-3.5">
+          <CardTitle className="text-sm font-bold text-[#111827] leading-snug">
+            {resource.name}
+          </CardTitle>
+        </CardHeader>
+
+        <CardContent className="space-y-2 py-0 text-xs text-[#5B6472]">
+          {/* Kapasiti atau Kuantiti Unit */}
+          {isRoom ? (
+            <div className="flex items-center gap-1.5 font-medium text-[#111827]">
+              <Users className="h-4 w-4 text-[#1B3A8C]" />
+              <span>
+                {t("common.capacity")}: <span className="font-bold">{resource.capacity} {t("common.people")}</span>
               </span>
             </div>
-          </div>
-          {getStatusBadge(resource.status)}
-        </div>
-      </CardHeader>
+          ) : (
+            <div className="flex items-center gap-1.5 font-medium text-[#111827]">
+              <Laptop className="h-4 w-4 text-[#1B3A8C]" />
+              <span>
+                {t("resource.totalUnits")}: <span className="font-bold">{resource.total_quantity} {t("common.units")}</span>
+              </span>
+            </div>
+          )}
 
-      <CardContent className="space-y-2 py-0 text-xs text-[#5B6472]">
-        {/* Kapasiti atau Kuantiti Unit */}
-        {isRoom ? (
-          <div className="flex items-center gap-1.5 font-medium text-[#111827]">
-            <Users className="h-4 w-4 text-[#1B3A8C]" />
-            <span>
-              {t("common.capacity")}: <span className="font-bold">{resource.capacity} {t("resource.roomCapacity")}</span>
-            </span>
-          </div>
-        ) : (
-          <div className="flex items-center gap-1.5 font-medium text-[#111827]">
-            <Laptop className="h-4 w-4 text-[#1B3A8C]" />
-            <span>
-              {t("resource.totalUnits")}: <span className="font-bold">{resource.total_quantity} {t("common.units")}</span>
-            </span>
-          </div>
-        )}
+          {/* Lokasi */}
+          {resource.location && (
+            <div className="flex items-center gap-1.5">
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-[#5B6472]" />
+              <span className="truncate">{resource.location}</span>
+            </div>
+          )}
 
-        {/* Lokasi */}
-        {resource.location && (
-          <div className="flex items-center gap-1.5">
-            <MapPin className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">{resource.location}</span>
-          </div>
-        )}
-
-        {/* Kemudahan / Spesifikasi */}
-        {resource.facilities && (
-          <div className="flex items-start gap-1.5">
-            <Wrench className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-            <span className="line-clamp-2 text-[11px]">{resource.facilities}</span>
-          </div>
-        )}
-      </CardContent>
+          {/* Kemudahan / Spesifikasi */}
+          {resource.facilities && (
+            <div className="flex items-start gap-1.5">
+              <Wrench className="h-3.5 w-3.5 shrink-0 mt-0.5 text-[#5B6472]" />
+              <span className="line-clamp-2 text-[11px]">{resource.facilities}</span>
+            </div>
+          )}
+        </CardContent>
+      </div>
 
       <CardFooter className="pt-4">
         {onSelectForBooking && resource.status === "active" && (
           <Button
             size="sm"
             onClick={() => onSelectForBooking(resource.id)}
-            className="w-full bg-[#1B3A8C] hover:bg-[#142A66] text-white text-xs h-8"
+            className="w-full bg-[#1B3A8C] hover:bg-[#142A66] text-white text-xs h-8.5"
           >
             <CalendarPlus className="mr-1.5 h-3.5 w-3.5" />
             {t("calendar.clickToBook")}

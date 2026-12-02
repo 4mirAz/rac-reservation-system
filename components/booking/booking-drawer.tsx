@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import Image from "next/image";
 import { format } from "date-fns";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { getResourceImage } from "@/lib/resource-images";
 import { createBooking } from "@/actions/bookings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -303,6 +305,32 @@ export function BookingDrawer({
                     </option>
                   ))}
                 </select>
+                {selectedRoomId && (() => {
+                  const selectedRoom = rooms.find((r) => r.id === selectedRoomId);
+                  if (!selectedRoom) return null;
+                  return (
+                    <div className="mt-2 flex items-center gap-3 rounded-lg border border-[#E2E5EC] bg-[#F4F5F7]/60 p-2">
+                      <div className="relative h-12 w-20 shrink-0 overflow-hidden rounded border border-[#E2E5EC] bg-white">
+                        <Image
+                          src={getResourceImage(selectedRoom)}
+                          alt={selectedRoom.name}
+                          fill
+                          sizes="80px"
+                          className="object-cover"
+                        />
+                      </div>
+                      <div className="min-w-0 text-[11px]">
+                        <p className="font-bold text-[#111827] truncate">{selectedRoom.name}</p>
+                        <p className="text-[#5B6472] truncate">
+                          {selectedRoom.capacity} {t("common.people")} • {selectedRoom.location}
+                        </p>
+                        {selectedRoom.facilities && (
+                          <p className="text-[10px] text-[#5B6472] truncate">{selectedRoom.facilities}</p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Pilihan Peralatan IT (0 atau banyak) */}
@@ -335,6 +363,15 @@ export function BookingDrawer({
                               onChange={() => toggleEquipment(eq.id)}
                               className="h-4 w-4 rounded border-gray-300 text-[#1B3A8C] focus:ring-[#1B3A8C]"
                             />
+                            <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded border border-[#E2E5EC] bg-[#F4F5F7]">
+                              <Image
+                                src={getResourceImage(eq)}
+                                alt={eq.name}
+                                fill
+                                sizes="32px"
+                                className="object-cover"
+                              />
+                            </div>
                             <span className="font-medium text-[#111827]">{eq.name}</span>
                           </div>
                           <Badge variant="outline" className="bg-white text-[10px] font-medium text-[#5B6472]">

@@ -89,6 +89,7 @@ lib/client-cache.ts
 lib/i18n/en.json
 lib/i18n/index.ts
 lib/i18n/ms.json
+lib/resource-images.ts
 lib/supabase/admin.ts
 lib/supabase/client.ts
 lib/supabase/middleware.ts
@@ -103,6 +104,7 @@ postcss.config.js
 push-to-github.bat
 run.bat
 scripts/bundle-for-gemini.mjs
+scripts/seed-dummy-data.mjs
 start.bat
 supabase/migrations/001_initial_schema.sql
 supabase/migrations/002_fix_rls_recursion.sql
@@ -114,7 +116,7 @@ tsconfig.json
 
 ---
 
-## 3. Source Code Files (80 files)
+## 3. Source Code Files (82 files)
 
 
 ### File: `.agents/skills/anti-ai-slop/SKILL.md`
@@ -2768,14 +2770,48 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F4F5F7] px-4 py-8">
+    <div className="relative flex min-h-screen flex-col items-center justify-center bg-[#F4F5F7] px-4 py-8">
       {/* Pengawal bahasa di bahagian atas kanan */}
-      <div className="absolute top-4 right-4 flex items-center gap-2">
+      <div className="absolute top-4 right-4 z-10 flex items-center gap-2">
         <LanguageToggle />
       </div>
 
-      <div className="w-full max-w-sm">
-        <Card className="border border-[#E2E5EC] bg-white shadow-sm">
+      <div className="grid w-full max-w-4xl grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch">
+        {/* Panel Kiri: Gambar Ibu Pejabat & Identiti Korporat RAC (Desktop) */}
+        <div className="relative hidden overflow-hidden rounded-xl border border-[#E2E5EC] bg-[#1B3A8C] shadow-sm lg:col-span-6 lg:flex lg:flex-col lg:justify-end">
+          <Image
+            src="/images/rac-hq-banner.jpg"
+            alt="Railway Assets Corporation"
+            fill
+            priority
+            sizes="(min-width: 1024px) 450px, 100vw"
+            className="object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0D1E4D]/95 via-[#1B3A8C]/45 to-transparent" />
+          <div className="relative z-10 p-7 text-white space-y-3">
+            <span className="inline-block rounded bg-[#F5A800] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#111827]">
+              {t("common.orgName")}
+            </span>
+            <h2 className="text-xl font-bold leading-snug">
+              {t("common.appName")}
+            </h2>
+            <p className="text-xs leading-relaxed text-white/85">
+              {t("calendar.subtitle")}
+            </p>
+            <div className="grid grid-cols-2 gap-2 pt-2 text-[11px] font-medium text-white/95">
+              <div className="rounded-md border border-white/20 bg-white/10 px-3 py-2">
+                10 {t("resource.meetingRooms")}
+              </div>
+              <div className="rounded-md border border-white/20 bg-white/10 px-3 py-2">
+                {t("resource.equipments")}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Panel Kanan: Borang Log Masuk & Demo 1-Klik */}
+        <div className="w-full max-w-md mx-auto lg:col-span-6 lg:max-w-none flex flex-col justify-center">
+          <Card className="border border-[#E2E5EC] bg-white shadow-sm">
           <CardHeader className="flex flex-col items-center text-center pb-2 pt-6">
             <div className="mb-3 flex h-12 w-40 items-center justify-center rounded bg-white p-1">
               <Image
@@ -2989,6 +3025,7 @@ export default function LoginPage() {
         <p className="mt-3 text-center text-[11px] text-[#5B6472]">
           {t("auth.domainRestricted")}
         </p>
+        </div>
       </div>
     </div>
   );
@@ -3081,14 +3118,39 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F4F5F7] px-4 py-8">
+    <div className="relative flex min-h-screen flex-col items-center justify-center bg-[#F4F5F7] px-4 py-8">
       {/* Pengawal bahasa di bahagian atas kanan */}
-      <div className="absolute top-4 right-4 flex items-center gap-2">
+      <div className="absolute top-4 right-4 z-10 flex items-center gap-2">
         <LanguageToggle />
       </div>
 
-      <div className="w-full max-w-md">
-        <Card className="border border-[#E2E5EC] bg-white shadow-sm">
+      <div className="grid w-full max-w-4xl grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch">
+        {/* Panel Kiri: Gambar Korporat RAC (Desktop) */}
+        <div className="relative hidden overflow-hidden rounded-xl border border-[#E2E5EC] bg-[#1B3A8C] shadow-sm lg:col-span-5 lg:flex lg:flex-col lg:justify-end">
+          <Image
+            src="/images/rac-hq-banner.jpg"
+            alt="Railway Assets Corporation"
+            fill
+            priority
+            sizes="(min-width: 1024px) 380px, 100vw"
+            className="object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0D1E4D]/95 via-[#1B3A8C]/45 to-transparent" />
+          <div className="relative z-10 p-6 text-white space-y-2.5">
+            <span className="inline-block rounded bg-[#F5A800] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#111827]">
+              {t("common.orgName")}
+            </span>
+            <h2 className="text-lg font-bold leading-snug">
+              {t("auth.registerTitle")}
+            </h2>
+            <p className="text-xs leading-relaxed text-white/85">
+              {t("auth.domainRestricted")}
+            </p>
+          </div>
+        </div>
+
+        <div className="w-full max-w-md mx-auto lg:col-span-7 lg:max-w-none flex flex-col justify-center">
+          <Card className="border border-[#E2E5EC] bg-white shadow-sm">
           <CardHeader className="flex flex-col items-center text-center pb-2 pt-6">
             <div className="mb-3 flex h-12 w-40 items-center justify-center rounded bg-white p-1">
               <Image
@@ -3281,6 +3343,7 @@ export default function RegisterPage() {
             </p>
           </CardFooter>
         </Card>
+        </div>
       </div>
     </div>
   );
@@ -3648,8 +3711,10 @@ export default function AdminApprovalsPage() {
 "use client";
 
 import React, { useState, useEffect } from "react";
+import Image from "next/image";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { useCurrentUser } from "@/components/providers/user-provider";
+import { getResourceImage } from "@/lib/resource-images";
 import { listResources, createResource, updateResource, deleteResource, type ResourceInput } from "@/actions/resources";
 import { getCached, setCached } from "@/lib/client-cache";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -3863,7 +3928,18 @@ export default function AdminResourcesPage() {
                   {displayedResources.map((r) => (
                     <tr key={r.id} className="hover:bg-[#F4F5F7]/50">
                       <td className="px-4 py-3 font-semibold text-[#111827]">
-                        {r.name}
+                        <div className="flex items-center gap-2.5">
+                          <div className="relative h-9 w-12 shrink-0 overflow-hidden rounded border border-[#E2E5EC] bg-[#F4F5F7]">
+                            <Image
+                              src={getResourceImage(r)}
+                              alt={r.name}
+                              fill
+                              sizes="48px"
+                              className="object-cover"
+                            />
+                          </div>
+                          <span>{r.name}</span>
+                        </div>
                       </td>
                       <td className="px-4 py-3 text-[#5B6472]">
                         {r.type === "meeting_room" ? t("resource.meetingRooms") : t("resource.equipments")}
@@ -6456,8 +6532,10 @@ pause
 "use client";
 
 import React, { useState, useEffect } from "react";
+import Image from "next/image";
 import { format } from "date-fns";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { getResourceImage } from "@/lib/resource-images";
 import { createBooking } from "@/actions/bookings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -6758,6 +6836,32 @@ export function BookingDrawer({
                     </option>
                   ))}
                 </select>
+                {selectedRoomId && (() => {
+                  const selectedRoom = rooms.find((r) => r.id === selectedRoomId);
+                  if (!selectedRoom) return null;
+                  return (
+                    <div className="mt-2 flex items-center gap-3 rounded-lg border border-[#E2E5EC] bg-[#F4F5F7]/60 p-2">
+                      <div className="relative h-12 w-20 shrink-0 overflow-hidden rounded border border-[#E2E5EC] bg-white">
+                        <Image
+                          src={getResourceImage(selectedRoom)}
+                          alt={selectedRoom.name}
+                          fill
+                          sizes="80px"
+                          className="object-cover"
+                        />
+                      </div>
+                      <div className="min-w-0 text-[11px]">
+                        <p className="font-bold text-[#111827] truncate">{selectedRoom.name}</p>
+                        <p className="text-[#5B6472] truncate">
+                          {selectedRoom.capacity} {t("common.people")} • {selectedRoom.location}
+                        </p>
+                        {selectedRoom.facilities && (
+                          <p className="text-[10px] text-[#5B6472] truncate">{selectedRoom.facilities}</p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Pilihan Peralatan IT (0 atau banyak) */}
@@ -6790,6 +6894,15 @@ export function BookingDrawer({
                               onChange={() => toggleEquipment(eq.id)}
                               className="h-4 w-4 rounded border-gray-300 text-[#1B3A8C] focus:ring-[#1B3A8C]"
                             />
+                            <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded border border-[#E2E5EC] bg-[#F4F5F7]">
+                              <Image
+                                src={getResourceImage(eq)}
+                                alt={eq.name}
+                                fill
+                                sizes="32px"
+                                className="object-cover"
+                              />
+                            </div>
                             <span className="font-medium text-[#111827]">{eq.name}</span>
                           </div>
                           <Badge variant="outline" className="bg-white text-[10px] font-medium text-[#5B6472]">
@@ -8110,7 +8223,9 @@ export function useCurrentUser() {
 "use client";
 
 import React from "react";
+import Image from "next/image";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { getResourceImage } from "@/lib/resource-images";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -8133,80 +8248,90 @@ interface ResourceCardProps {
 export function ResourceCard({ resource, onSelectForBooking }: ResourceCardProps) {
   const { t } = useI18n();
   const isRoom = resource.type === "meeting_room";
+  const imageSrc = getResourceImage(resource);
 
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "active":
-        return <Badge variant="approved">{t("resource.activeStatus")}</Badge>;
+        return <Badge variant="approved" className="shadow-xs">{t("resource.activeStatus")}</Badge>;
       case "maintenance":
-        return <Badge variant="pending">{t("resource.maintenanceStatus")}</Badge>;
+        return <Badge variant="pending" className="shadow-xs">{t("resource.maintenanceStatus")}</Badge>;
       case "damaged":
-        return <Badge variant="rejected">{t("resource.damagedStatus")}</Badge>;
+        return <Badge variant="rejected" className="shadow-xs">{t("resource.damagedStatus")}</Badge>;
       default:
-        return <Badge variant="cancelled">{t("resource.inactiveStatus")}</Badge>;
+        return <Badge variant="cancelled" className="shadow-xs">{t("resource.inactiveStatus")}</Badge>;
     }
   };
 
   return (
-    <Card className="flex flex-col justify-between transition-shadow hover:shadow-md">
-      <CardHeader className="pb-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-[#1B3A8C]/10 text-[#1B3A8C]">
-              {isRoom ? <DoorOpen className="h-5 w-5" /> : <Laptop className="h-5 w-5" />}
-            </div>
-            <div>
-              <CardTitle className="text-sm font-semibold">{resource.name}</CardTitle>
-              <span className="text-[11px] text-[#5B6472]">
-                {isRoom ? t("resource.meetingRooms") : t("resource.equipments")}
+    <Card className="group flex flex-col justify-between overflow-hidden border-[#E2E5EC] bg-white transition-all hover:border-[#1B3A8C]/40 hover:shadow-md">
+      <div>
+        {/* Gambar Sumber 16:9 */}
+        <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#F4F5F7] border-b border-[#E2E5EC]">
+          <Image
+            src={imageSrc}
+            alt={resource.name}
+            fill
+            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+            className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+          />
+          <div className="absolute top-2.5 right-2.5">
+            {getStatusBadge(resource.status)}
+          </div>
+          <div className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 rounded-md bg-white/95 px-2 py-1 text-[10px] font-semibold text-[#1B3A8C] shadow-xs border border-[#E2E5EC]">
+            {isRoom ? <DoorOpen className="h-3 w-3" /> : <Laptop className="h-3 w-3" />}
+            <span>{isRoom ? t("resource.meetingRooms") : t("resource.equipments")}</span>
+          </div>
+        </div>
+
+        <CardHeader className="pb-2.5 pt-3.5">
+          <CardTitle className="text-sm font-bold text-[#111827] leading-snug">
+            {resource.name}
+          </CardTitle>
+        </CardHeader>
+
+        <CardContent className="space-y-2 py-0 text-xs text-[#5B6472]">
+          {/* Kapasiti atau Kuantiti Unit */}
+          {isRoom ? (
+            <div className="flex items-center gap-1.5 font-medium text-[#111827]">
+              <Users className="h-4 w-4 text-[#1B3A8C]" />
+              <span>
+                {t("common.capacity")}: <span className="font-bold">{resource.capacity} {t("common.people")}</span>
               </span>
             </div>
-          </div>
-          {getStatusBadge(resource.status)}
-        </div>
-      </CardHeader>
+          ) : (
+            <div className="flex items-center gap-1.5 font-medium text-[#111827]">
+              <Laptop className="h-4 w-4 text-[#1B3A8C]" />
+              <span>
+                {t("resource.totalUnits")}: <span className="font-bold">{resource.total_quantity} {t("common.units")}</span>
+              </span>
+            </div>
+          )}
 
-      <CardContent className="space-y-2 py-0 text-xs text-[#5B6472]">
-        {/* Kapasiti atau Kuantiti Unit */}
-        {isRoom ? (
-          <div className="flex items-center gap-1.5 font-medium text-[#111827]">
-            <Users className="h-4 w-4 text-[#1B3A8C]" />
-            <span>
-              {t("common.capacity")}: <span className="font-bold">{resource.capacity} {t("resource.roomCapacity")}</span>
-            </span>
-          </div>
-        ) : (
-          <div className="flex items-center gap-1.5 font-medium text-[#111827]">
-            <Laptop className="h-4 w-4 text-[#1B3A8C]" />
-            <span>
-              {t("resource.totalUnits")}: <span className="font-bold">{resource.total_quantity} {t("common.units")}</span>
-            </span>
-          </div>
-        )}
+          {/* Lokasi */}
+          {resource.location && (
+            <div className="flex items-center gap-1.5">
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-[#5B6472]" />
+              <span className="truncate">{resource.location}</span>
+            </div>
+          )}
 
-        {/* Lokasi */}
-        {resource.location && (
-          <div className="flex items-center gap-1.5">
-            <MapPin className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">{resource.location}</span>
-          </div>
-        )}
-
-        {/* Kemudahan / Spesifikasi */}
-        {resource.facilities && (
-          <div className="flex items-start gap-1.5">
-            <Wrench className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-            <span className="line-clamp-2 text-[11px]">{resource.facilities}</span>
-          </div>
-        )}
-      </CardContent>
+          {/* Kemudahan / Spesifikasi */}
+          {resource.facilities && (
+            <div className="flex items-start gap-1.5">
+              <Wrench className="h-3.5 w-3.5 shrink-0 mt-0.5 text-[#5B6472]" />
+              <span className="line-clamp-2 text-[11px]">{resource.facilities}</span>
+            </div>
+          )}
+        </CardContent>
+      </div>
 
       <CardFooter className="pt-4">
         {onSelectForBooking && resource.status === "active" && (
           <Button
             size="sm"
             onClick={() => onSelectForBooking(resource.id)}
-            className="w-full bg-[#1B3A8C] hover:bg-[#142A66] text-white text-xs h-8"
+            className="w-full bg-[#1B3A8C] hover:bg-[#142A66] text-white text-xs h-8.5"
           >
             <CalendarPlus className="mr-1.5 h-3.5 w-3.5" />
             {t("calendar.clickToBook")}
@@ -10871,6 +10996,42 @@ export function translate(dict: Dictionary, key: string, fallback?: string): str
 ```
 
 ---
+### File: `lib/resource-images.ts`
+
+```typescript
+/**
+ * Pemetaan aset gambar berkualiti tinggi untuk Bilik Mesyuarat & Peralatan IT RAC
+ */
+export function getResourceImage(resource: {
+  name?: string | null;
+  type?: string | null;
+  capacity?: number | null;
+}): string {
+  const name = (resource.name || "").toLowerCase();
+
+  if (resource.type === "equipment") {
+    if (name.includes("projector")) return "/images/eq-projector.jpg";
+    if (name.includes("laptop")) return "/images/eq-laptop.jpg";
+    if (name.includes("kamera") || name.includes("camera")) return "/images/eq-camera.jpg";
+    if (name.includes("green")) return "/images/eq-greenscreen.jpg";
+    if (name.includes("lampu") || name.includes("lighting")) return "/images/eq-lighting.jpg";
+    return "/images/eq-laptop.jpg";
+  }
+
+  // Bilik Mesyuarat mengikut kapasiti / saiz
+  const cap = resource.capacity || 0;
+  if (cap >= 30 || name.includes("dewan") || name.includes("9") || name.includes("10")) {
+    return "/images/room-hall.jpg";
+  }
+  if (cap >= 12 || name.includes("6") || name.includes("7") || name.includes("8")) {
+    return "/images/room-boardroom.jpg";
+  }
+  return "/images/room-small.jpg";
+}
+
+```
+
+---
 ### File: `lib/supabase/admin.ts`
 
 ```typescript
@@ -11557,6 +11718,411 @@ const stats = fs.statSync(outputFile);
 console.log(`Successfully generated ${outputFile}`);
 console.log(`Total files included: ${allFiles.length}`);
 console.log(`Total file size: ${(stats.size / 1024).toFixed(2)} KB`);
+
+```
+
+---
+### File: `scripts/seed-dummy-data.mjs`
+
+```javascript
+import fs from "fs";
+import path from "path";
+import { createClient } from "@supabase/supabase-js";
+
+const envPath = path.join(process.cwd(), ".env.local");
+const env = Object.fromEntries(
+  fs
+    .readFileSync(envPath, "utf8")
+    .split(/\r?\n/)
+    .filter((l) => l && !l.startsWith("#"))
+    .map((l) => {
+      const idx = l.indexOf("=");
+      return [l.slice(0, idx), l.slice(idx + 1)];
+    })
+);
+
+const supabase = createClient(
+  env.NEXT_PUBLIC_SUPABASE_URL,
+  env.SUPABASE_SERVICE_ROLE_KEY
+);
+
+const ROOMS = {
+  BM1: "11111111-1111-1111-1111-000000000001",
+  BM2: "11111111-1111-1111-1111-000000000002",
+  BM3: "11111111-1111-1111-1111-000000000003",
+  BM4: "11111111-1111-1111-1111-000000000004",
+  BM5: "11111111-1111-1111-1111-000000000005",
+  BM6: "11111111-1111-1111-1111-000000000006",
+  BM7: "11111111-1111-1111-1111-000000000007",
+  BM8: "11111111-1111-1111-1111-000000000008",
+  BM9: "11111111-1111-1111-1111-000000000009",
+  BM10: "11111111-1111-1111-1111-000000000010",
+};
+
+const EQUIP = {
+  PROJECTOR: "22222222-2222-2222-2222-000000000001",
+  LAPTOP: "22222222-2222-2222-2222-000000000002",
+  KAMERA: "22222222-2222-2222-2222-000000000003",
+  GREENSCREEN: "22222222-2222-2222-2222-000000000004",
+  LIGHTING: "22222222-2222-2222-2222-000000000005",
+};
+
+async function ensureUser(email, password, fullName, department, phone, role, status) {
+  const { data: list } = await supabase.auth.admin.listUsers();
+  let user = list?.users.find((u) => u.email?.toLowerCase() === email.toLowerCase());
+  if (!user) {
+    const { data: created, error } = await supabase.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+      user_metadata: { full_name: fullName, department, phone, role, status },
+    });
+    if (error) throw error;
+    user = created.user;
+  }
+  await supabase.from("profiles").upsert(
+    {
+      id: user.id,
+      full_name: fullName,
+      email,
+      department,
+      phone,
+      role,
+      status,
+      preferred_language: "ms",
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "id" }
+  );
+  return user.id;
+}
+
+async function main() {
+  console.log("Menyemak dan menyediakan pengguna demo & rakan sekerja RAC...");
+  const adminId = await ensureUser("admin@rac.gov.my", "Admin123!", "Pentadbir Utama RAC", "Pentadbiran & Fasiliti", "012-3456780", "admin", "active");
+  const itAdminId = await ensureUser("itadmin@rac.gov.my", "Itadmin123!", "Pegawai IT RAC", "Teknologi Maklumat", "012-3456781", "it_admin", "active");
+  const staff1Id = await ensureUser("staff1@rac.gov.my", "Staff123!", "Muhammad Amir (Staf)", "Aset & Operasi", "012-3456782", "staff", "active");
+  const amirId = await ensureUser("amir@rac.gov.my", "Staff123!", "Amir Azib", "Bahagian Kejuruteraan Rel", "012-3456783", "staff", "active");
+  const nurulId = await ensureUser("nurul.ain@rac.gov.my", "Staff123!", "Nurul Ain Binti Hassan", "Unit Kewangan & Perolehan", "012-3456784", "staff", "active");
+  await ensureUser("farid.zulkifli@rac.gov.my", "Staff123!", "Farid Zulkifli", "Bahagian Operasi Stesen", "012-3456785", "staff", "pending");
+
+  // Padam rekod ujian lama yang tidak kemas ("234", "try", dll.)
+  console.log("Membersihkan rekod ujian lama...");
+  await supabase.from("bookings").delete().in("reference_code", ["RAC-2026-0003", "RAC-2026-0004", "RAC-2026-0005", "RAC-2026-0006"]);
+  await supabase.from("bookings").delete().like("reference_code", "RAC-2026-01%");
+  await supabase.from("waiting_list").delete().neq("id", "00000000-0000-0000-0000-000000000000");
+  await supabase.from("notifications").delete().neq("id", "00000000-0000-0000-0000-000000000000");
+
+  const now = new Date();
+  const twoHoursLater = new Date(now.getTime() + 2 * 60 * 60 * 1000).toISOString();
+
+  const dummyBookings = [
+    {
+      ref: "RAC-2026-0101",
+      userId: staff1Id,
+      title: "Mesyuarat Penyelarasan Projek Aset Rel Wilayah",
+      purpose: "Semakan kemajuan penyelenggaraan stesen koridor utara dan jadual pemeriksaan suku keempat.",
+      startAt: "2026-12-03T09:00:00+08:00",
+      endAt: "2026-12-03T11:00:00+08:00",
+      status: "approved",
+      roomId: ROOMS.BM4,
+      equipments: [{ id: EQUIP.PROJECTOR, qty: 1 }],
+      roomDecision: "approved",
+      equipDecision: "approved",
+    },
+    {
+      ref: "RAC-2026-0102",
+      userId: amirId,
+      title: "Taklimat Keselamatan Infrastruktur Stesen",
+      purpose: "Taklimat pematuhan SOP keselamatan platform bersama pasukan kejuruteraan.",
+      startAt: "2026-12-03T14:00:00+08:00",
+      endAt: "2026-12-03T16:00:00+08:00",
+      status: "approved",
+      roomId: ROOMS.BM8,
+      equipments: [{ id: EQUIP.LAPTOP, qty: 1 }],
+      roomDecision: "approved",
+      equipDecision: "approved",
+    },
+    {
+      ref: "RAC-2026-0103",
+      userId: staff1Id,
+      title: "Sesi Rakaman Video Korporat RAC 2026",
+      purpose: "Rakaman ucapan rasmi pengurusan tertinggi dan montaj hari inovasi RAC.",
+      startAt: "2026-12-03T10:00:00+08:00",
+      endAt: "2026-12-03T12:00:00+08:00",
+      status: "pending",
+      roomId: ROOMS.BM2,
+      equipments: [
+        { id: EQUIP.KAMERA, qty: 1 },
+        { id: EQUIP.GREENSCREEN, qty: 1 },
+        { id: EQUIP.LIGHTING, qty: 1 },
+      ],
+      roomDecision: "pending",
+      equipDecision: "pending",
+    },
+    {
+      ref: "RAC-2026-0104",
+      userId: nurulId,
+      title: "Bengkel Audit Dalaman & Kewangan Suku 4",
+      purpose: "Semakan laporan perolehan aset dan penutupan akaun tahunan.",
+      startAt: "2026-12-04T09:30:00+08:00",
+      endAt: "2026-12-04T11:30:00+08:00",
+      status: "pending",
+      roomId: ROOMS.BM9,
+      equipments: [],
+      roomDecision: "pending",
+      equipDecision: null,
+    },
+    {
+      ref: "RAC-2026-0105",
+      userId: staff1Id,
+      title: "Latihan Sistem Pengurusan Aset Bersepadu",
+      purpose: "Sesi latihan pengguna baharu bagi modul inventori dan tempahan sumber.",
+      startAt: "2026-12-04T14:30:00+08:00",
+      endAt: "2026-12-04T16:30:00+08:00",
+      status: "partially_approved",
+      roomId: ROOMS.BM6,
+      equipments: [
+        { id: EQUIP.LAPTOP, qty: 2 },
+        { id: EQUIP.PROJECTOR, qty: 1 },
+      ],
+      roomDecision: "approved",
+      equipDecision: "pending",
+    },
+    {
+      ref: "RAC-2026-0106",
+      userId: amirId,
+      title: "Perbincangan Teknikal Sistem Isyarat Rel",
+      purpose: "Penyelarasan spesifikasi teknikal bersama kontraktor utama.",
+      startAt: "2026-12-07T10:00:00+08:00",
+      endAt: "2026-12-07T12:00:00+08:00",
+      status: "approved",
+      roomId: ROOMS.BM5,
+      equipments: [],
+      roomDecision: "approved",
+      equipDecision: null,
+    },
+    {
+      ref: "RAC-2026-0107",
+      userId: staff1Id,
+      title: "Pembentangan Cadangan Naik Taraf Stesen Sentral",
+      purpose: "Pembentangan pelan pembangunan fasiliti komersial 2027.",
+      startAt: "2026-12-08T15:00:00+08:00",
+      endAt: "2026-12-08T17:00:00+08:00",
+      status: "pending",
+      roomId: ROOMS.BM10,
+      equipments: [{ id: EQUIP.PROJECTOR, qty: 1 }],
+      roomDecision: "pending",
+      equipDecision: "pending",
+    },
+    {
+      ref: "RAC-2026-0108",
+      userId: staff1Id,
+      title: "Mesyuarat Jawatankuasa ICT & Keselamatan Siber RAC",
+      purpose: "Semakan infrastruktur rangkaian pejabat dan peminjaman peralatan pembentangan.",
+      startAt: "2026-12-01T09:00:00+08:00",
+      endAt: "2026-12-01T11:00:00+08:00",
+      status: "overdue_return",
+      roomId: ROOMS.BM3,
+      equipments: [
+        { id: EQUIP.KAMERA, qty: 1 },
+        { id: EQUIP.LAPTOP, qty: 1 },
+      ],
+      roomDecision: "approved",
+      equipDecision: "approved",
+      returnedAt: null,
+    },
+    {
+      ref: "RAC-2026-0109",
+      userId: staff1Id,
+      title: "Taklimat Pengurusan Tender Aset 2026",
+      purpose: "Taklimat tender terbuka kepada panel penilai teknikal.",
+      startAt: "2026-11-26T10:00:00+08:00",
+      endAt: "2026-11-26T12:00:00+08:00",
+      status: "completed",
+      roomId: ROOMS.BM7,
+      equipments: [{ id: EQUIP.PROJECTOR, qty: 1 }],
+      roomDecision: "approved",
+      equipDecision: "approved",
+      returnedAt: "2026-11-26T12:15:00+08:00",
+    },
+    {
+      ref: "RAC-2026-0110",
+      userId: amirId,
+      title: "Mesyuarat Penyelarasan Operasi Stesen",
+      purpose: "Mesyuarat bulanan operasi.",
+      startAt: "2026-11-18T14:00:00+08:00",
+      endAt: "2026-11-18T16:00:00+08:00",
+      status: "cancelled",
+      cancelReason: "Ditunda ke tarikh baharu atas arahan Pengarah Bahagian.",
+      roomId: ROOMS.BM1,
+      equipments: [],
+      roomDecision: "approved",
+      equipDecision: null,
+    },
+    {
+      ref: "RAC-2026-0111",
+      userId: nurulId,
+      title: "Bengkel Perancangan Strategik RAC 2027",
+      purpose: "Perbengkelan KPI tahunan jabatan.",
+      startAt: "2026-10-21T09:00:00+08:00",
+      endAt: "2026-10-21T12:00:00+08:00",
+      status: "completed",
+      roomId: ROOMS.BM10,
+      equipments: [{ id: EQUIP.LAPTOP, qty: 1 }],
+      roomDecision: "approved",
+      equipDecision: "approved",
+      returnedAt: "2026-10-21T12:20:00+08:00",
+    },
+  ];
+
+  console.log("Memasukkan 11 rekod tempahan dummy + kelulusan selari...");
+  const bookingIdByRef = {};
+
+  for (const b of dummyBookings) {
+    const createdAt = new Date(new Date(b.startAt).getTime() - 48 * 3600 * 1000).toISOString();
+    const decidedAt = new Date(new Date(b.startAt).getTime() - 45 * 3600 * 1000).toISOString();
+
+    const { data: insertedBooking, error: bErr } = await supabase
+      .from("bookings")
+      .insert({
+        reference_code: b.ref,
+        user_id: b.userId,
+        title: b.title,
+        purpose: b.purpose,
+        start_at: b.startAt,
+        end_at: b.endAt,
+        status: b.status,
+        cancel_reason: b.cancelReason || null,
+        created_at: createdAt,
+        updated_at: decidedAt,
+      })
+      .select("id")
+      .single();
+
+    if (bErr) throw bErr;
+    const bookingId = insertedBooking.id;
+    bookingIdByRef[b.ref] = bookingId;
+
+    const items = [];
+    if (b.roomId) {
+      items.push({ booking_id: bookingId, resource_id: b.roomId, quantity: 1 });
+    }
+    for (const eq of b.equipments) {
+      items.push({
+        booking_id: bookingId,
+        resource_id: eq.id,
+        quantity: eq.qty,
+        returned_at: b.returnedAt || null,
+        return_confirmed_by: b.returnedAt ? itAdminId : null,
+      });
+    }
+    if (items.length > 0) {
+      await supabase.from("booking_items").insert(items);
+    }
+
+    const approvals = [];
+    if (b.roomDecision) {
+      approvals.push({
+        booking_id: bookingId,
+        part: "room",
+        decision: b.roomDecision,
+        decided_by: b.roomDecision !== "pending" ? adminId : null,
+        decided_at: b.roomDecision !== "pending" ? decidedAt : null,
+      });
+    }
+    if (b.equipDecision) {
+      approvals.push({
+        booking_id: bookingId,
+        part: "equipment",
+        decision: b.equipDecision,
+        decided_by: b.equipDecision !== "pending" ? itAdminId : null,
+        decided_at: b.equipDecision !== "pending" ? decidedAt : null,
+      });
+    }
+    if (approvals.length > 0) {
+      await supabase.from("approvals").insert(approvals);
+    }
+  }
+
+  console.log("Memasukkan senarai menunggu (FIFO) dan notifikasi...");
+  await supabase.from("waiting_list").insert([
+    {
+      user_id: staff1Id,
+      resource_id: ROOMS.BM8,
+      desired_start: "2026-12-03T14:00:00+08:00",
+      desired_end: "2026-12-03T16:00:00+08:00",
+      status: "notified",
+      notified_at: now.toISOString(),
+      expires_at: twoHoursLater,
+    },
+    {
+      user_id: staff1Id,
+      resource_id: ROOMS.BM5,
+      desired_start: "2026-12-07T10:00:00+08:00",
+      desired_end: "2026-12-07T12:00:00+08:00",
+      status: "waiting",
+    },
+  ]);
+
+  await supabase.from("notifications").insert([
+    {
+      user_id: staff1Id,
+      type: "booking_approved",
+      booking_id: bookingIdByRef["RAC-2026-0101"],
+      title: "Tempahan Diluluskan Sepenuhnya",
+      body: "Tempahan RAC-2026-0101 (Bilik Mesyuarat 4 & Projector) telah diluluskan oleh Admin dan IT Admin RAC.",
+      is_read: false,
+    },
+    {
+      user_id: staff1Id,
+      type: "waiting_list_slot",
+      booking_id: null,
+      title: "Slot Senarai Menunggu Dibuka (2 Jam)",
+      body: "Slot untuk Bilik Mesyuarat 8 kini terbuka. Sila tuntut slot dalam tempoh 2 jam sebelum diserahkan kepada pemohon seterusnya.",
+      is_read: false,
+    },
+    {
+      user_id: staff1Id,
+      type: "overdue_return",
+      booking_id: bookingIdByRef["RAC-2026-0108"],
+      title: "Peringatan Pemulangan Peralatan IT",
+      body: "Peralatan Kamera & Laptop bagi tempahan RAC-2026-0108 perlu dipulangkan ke Kaunter IT Aras 1 untuk pengesahan IT Admin.",
+      is_read: false,
+    },
+    {
+      user_id: adminId,
+      type: "booking_submitted",
+      booking_id: bookingIdByRef["RAC-2026-0103"],
+      title: "Permohonan Kelulusan Bilik Baharu",
+      body: "Muhammad Amir (Staf) memohon Bilik Mesyuarat 2 bagi Sesi Rakaman Video Korporat RAC 2026 (RAC-2026-0103).",
+      is_read: false,
+    },
+    {
+      user_id: adminId,
+      type: "booking_submitted",
+      booking_id: bookingIdByRef["RAC-2026-0104"],
+      title: "Permohonan Kelulusan Bilik Baharu",
+      body: "Nurul Ain Binti Hassan memohon Bilik Mesyuarat 9 bagi Bengkel Audit Dalaman Suku 4 (RAC-2026-0104).",
+      is_read: false,
+    },
+    {
+      user_id: itAdminId,
+      type: "booking_submitted",
+      booking_id: bookingIdByRef["RAC-2026-0105"],
+      title: "Kelulusan Peralatan IT Diperlukan",
+      body: "Bahagian bilik bagi RAC-2026-0105 telah diluluskan. Menunggu kelulusan anda untuk 2x Laptop & 1x Projector.",
+      is_read: false,
+    },
+  ]);
+
+  console.log("Selesai memasukkan semua data dummy dengan jayanya!");
+}
+
+main().catch((err) => {
+  console.error("Ralat seed dummy data:", err);
+  process.exit(1);
+});
 
 ```
 

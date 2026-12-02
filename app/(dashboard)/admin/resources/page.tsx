@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import Image from "next/image";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { useCurrentUser } from "@/components/providers/user-provider";
+import { getResourceImage } from "@/lib/resource-images";
 import { listResources, createResource, updateResource, deleteResource, type ResourceInput } from "@/actions/resources";
 import { getCached, setCached } from "@/lib/client-cache";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -216,7 +218,18 @@ export default function AdminResourcesPage() {
                   {displayedResources.map((r) => (
                     <tr key={r.id} className="hover:bg-[#F4F5F7]/50">
                       <td className="px-4 py-3 font-semibold text-[#111827]">
-                        {r.name}
+                        <div className="flex items-center gap-2.5">
+                          <div className="relative h-9 w-12 shrink-0 overflow-hidden rounded border border-[#E2E5EC] bg-[#F4F5F7]">
+                            <Image
+                              src={getResourceImage(r)}
+                              alt={r.name}
+                              fill
+                              sizes="48px"
+                              className="object-cover"
+                            />
+                          </div>
+                          <span>{r.name}</span>
+                        </div>
                       </td>
                       <td className="px-4 py-3 text-[#5B6472]">
                         {r.type === "meeting_room" ? t("resource.meetingRooms") : t("resource.equipments")}

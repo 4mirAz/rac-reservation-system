@@ -79,14 +79,39 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F4F5F7] px-4 py-8">
+    <div className="relative flex min-h-screen flex-col items-center justify-center bg-[#F4F5F7] px-4 py-8">
       {/* Pengawal bahasa di bahagian atas kanan */}
-      <div className="absolute top-4 right-4 flex items-center gap-2">
+      <div className="absolute top-4 right-4 z-10 flex items-center gap-2">
         <LanguageToggle />
       </div>
 
-      <div className="w-full max-w-md">
-        <Card className="border border-[#E2E5EC] bg-white shadow-sm">
+      <div className="grid w-full max-w-4xl grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch">
+        {/* Panel Kiri: Gambar Korporat RAC (Desktop) */}
+        <div className="relative hidden overflow-hidden rounded-xl border border-[#E2E5EC] bg-[#1B3A8C] shadow-sm lg:col-span-5 lg:flex lg:flex-col lg:justify-end">
+          <Image
+            src="/images/rac-hq-banner.jpg"
+            alt="Railway Assets Corporation"
+            fill
+            priority
+            sizes="(min-width: 1024px) 380px, 100vw"
+            className="object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0D1E4D]/95 via-[#1B3A8C]/45 to-transparent" />
+          <div className="relative z-10 p-6 text-white space-y-2.5">
+            <span className="inline-block rounded bg-[#F5A800] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#111827]">
+              {t("common.orgName")}
+            </span>
+            <h2 className="text-lg font-bold leading-snug">
+              {t("auth.registerTitle")}
+            </h2>
+            <p className="text-xs leading-relaxed text-white/85">
+              {t("auth.domainRestricted")}
+            </p>
+          </div>
+        </div>
+
+        <div className="w-full max-w-md mx-auto lg:col-span-7 lg:max-w-none flex flex-col justify-center">
+          <Card className="border border-[#E2E5EC] bg-white shadow-sm">
           <CardHeader className="flex flex-col items-center text-center pb-2 pt-6">
             <div className="mb-3 flex h-12 w-40 items-center justify-center rounded bg-white p-1">
               <Image
@@ -279,6 +304,7 @@ export default function RegisterPage() {
             </p>
           </CardFooter>
         </Card>
+        </div>
       </div>
     </div>
   );
