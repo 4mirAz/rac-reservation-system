@@ -15,11 +15,12 @@ export default function CalendarPage() {
   const [profile, setProfile] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
-  // State untuk Booking Drawer (hanya untuk staf)
+  // State untuk Modal Tempahan (hanya untuk staf)
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [drawerDate, setDrawerDate] = useState<Date>(new Date());
   const [drawerHour, setDrawerHour] = useState<number>(9);
   const [drawerResourceId, setDrawerResourceId] = useState<string | undefined>(undefined);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     async function loadData() {
@@ -94,16 +95,16 @@ export default function CalendarPage() {
           <h1 className="text-xl font-bold tracking-tight text-[#111827] flex items-center gap-2">
             <CalendarDays className="h-5 w-5 text-[#1B3A8C]" />
             {profile?.role === "admin"
-              ? "Kalendar Pantauan Bilik Mesyuarat"
+              ? t("calendar.monitorRoomsTitle")
               : profile?.role === "it_admin"
-              ? "Kalendar Pantauan Peralatan IT"
+              ? t("calendar.monitorEquipmentTitle")
               : t("calendar.title")}
           </h1>
           <p className="text-xs text-[#5B6472]">
             {profile?.role === "admin"
-              ? "Pantauan status dan jadual tempahan 10 Bilik Mesyuarat RAC (Mod Pantauan Sahaja)."
+              ? t("calendar.monitorRoomsSubtitle")
               : profile?.role === "it_admin"
-              ? "Pantauan status dan jadual penggunaan Peralatan IT RAC (Mod Pantauan Sahaja)."
+              ? t("calendar.monitorEquipmentSubtitle")
               : t("calendar.subtitle")}
           </p>
         </div>
@@ -124,10 +125,11 @@ export default function CalendarPage() {
       <CalendarView
         resources={resources}
         userRole={profile?.role || "staff"}
+        refreshKey={refreshKey}
         onSlotClick={handleSlotClick}
       />
 
-      {/* Drawer Tempahan Baharu (Hanya untuk Staf) */}
+      {/* Modal Tempahan Baharu (Hanya untuk Staf) */}
       {isStaff && (
         <BookingDrawer
           isOpen={isDrawerOpen}
@@ -137,7 +139,7 @@ export default function CalendarPage() {
           initialHour={drawerHour}
           initialResourceId={drawerResourceId}
           onSuccess={() => {
-            // Success callback
+            setRefreshKey((k) => k + 1);
           }}
         />
       )}

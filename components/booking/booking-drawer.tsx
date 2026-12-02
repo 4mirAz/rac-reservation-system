@@ -92,6 +92,26 @@ export function BookingDrawer({
     }
   }, [isOpen, initialDate, initialHour, initialResourceId]);
 
+  // Tutup modal dengan kekunci Escape dan kunci scroll latar belakang
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !loading) {
+        onClose();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen, loading, onClose]);
+
   if (!isOpen) return null;
 
   const toggleEquipment = (id: string) => {
@@ -129,7 +149,7 @@ export function BookingDrawer({
       });
 
       if (!res.success) {
-        setErrorMsg(res.error || "Gagal membuat tempahan");
+        setErrorMsg(res.error || t("errors.general"));
       } else if (res.data) {
         setSuccessCode(res.data.referenceCode);
         if (onSuccess) onSuccess(res.data.referenceCode);
@@ -142,25 +162,43 @@ export function BookingDrawer({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-none transition-opacity">
-      <div className="relative flex h-full w-full max-w-[460px] flex-col border-l border-[#E2E5EC] bg-white shadow-xl">
-        {/* Header Drawer */}
-        <div className="flex items-center justify-between border-b border-[#E2E5EC] p-4">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !loading) {
+          onClose();
+        }
+      }}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="booking-modal-title"
+    >
+      <div className="relative flex w-full max-w-[540px] max-h-[90vh] flex-col overflow-hidden rounded-xl border border-[#E2E5EC] bg-white shadow-2xl">
+        {/* Header Modal */}
+        <div className="shrink-0 flex items-start justify-between gap-4 border-b border-[#E2E5EC] bg-white px-5 py-4">
           <div>
-            <h2 className="text-base font-bold text-[#111827]">
+            <h2 id="booking-modal-title" className="text-base font-bold text-[#111827]">
               {t("booking.newTitle")}
             </h2>
-            <p className="text-[11px] text-[#5B6472]">
+            <p className="mt-0.5 text-xs text-[#5B6472]">
               {t("booking.newSubtitle")}
             </p>
           </div>
-          <Button variant="ghost" size="icon" onClick={onClose} className="h-8 w-8">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={onClose}
+            disabled={loading}
+            aria-label={t("common.close")}
+            className="h-8 w-8 shrink-0 rounded-md text-[#5B6472] hover:bg-[#F4F5F7] hover:text-[#111827]"
+          >
             <X className="h-4 w-4" />
           </Button>
         </div>
 
         {/* Kandungan Borang */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
+        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4 text-xs">
           {errorMsg && (
             <div className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-red-800">
               <AlertCircle className="h-4 w-4 shrink-0 text-red-600 mt-0.5" />
@@ -169,19 +207,19 @@ export function BookingDrawer({
           )}
 
           {successCode ? (
-            <div className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50 p-5 text-center">
+            <div className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50 p-6 text-center">
               <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600" />
               <h3 className="text-sm font-bold text-emerald-900">
-                {t("common.success")}!
+                {t("booking.successSubmittedTitle")}
               </h3>
               <p className="text-xs text-[#5B6472]">
                 {t("booking.refNo")}:
               </p>
-              <div className="inline-block rounded-md bg-[#1B3A8C] px-3 py-1.5 font-mono text-sm font-bold text-white">
+              <div className="inline-block rounded-md bg-[#1B3A8C] px-3.5 py-1.5 font-mono text-sm font-bold text-white">
                 {successCode}
               </div>
-              <p className="text-[11px] text-[#5B6472] mt-2">
-                {t("booking.cancelRequestedSuccess")}
+              <p className="text-xs text-[#5B6472] mt-2">
+                {t("booking.successSubmittedDesc")}
               </p>
               <Button onClick={onClose} className="w-full mt-4 bg-[#1B3A8C] hover:bg-[#142A66] text-white">
                 {t("common.close")}
@@ -191,8 +229,8 @@ export function BookingDrawer({
             <form onSubmit={handleSubmit} className="space-y-4">
               {/* Tajuk Mesyuarat */}
               <div className="space-y-1.5">
-                <Label htmlFor="b-title" className="text-xs font-semibold">
-                  {t("booking.titleLabel")} *
+                <Label htmlFor="b-title" className="text-xs font-semibold text-[#111827]">
+                  {t("booking.titleLabel")} <span className="text-red-600">*</span>
                 </Label>
                 <Input
                   id="b-title"
@@ -200,14 +238,14 @@ export function BookingDrawer({
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   required
-                  className="text-xs"
+                  className="h-9 text-xs"
                 />
               </div>
 
               {/* Tarikh & Masa */}
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                <div className="space-y-1">
-                  <Label htmlFor="b-date" className="text-xs">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="b-date" className="text-xs font-semibold text-[#111827]">
                     {t("booking.dateLabel")}
                   </Label>
                   <Input
@@ -216,11 +254,11 @@ export function BookingDrawer({
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
                     required
-                    className="text-xs"
+                    className="h-9 text-xs"
                   />
                 </div>
-                <div className="space-y-1">
-                  <Label htmlFor="b-start" className="text-xs">
+                <div className="space-y-1.5">
+                  <Label htmlFor="b-start" className="text-xs font-semibold text-[#111827]">
                     {t("booking.startTimeLabel")}
                   </Label>
                   <Input
@@ -229,11 +267,11 @@ export function BookingDrawer({
                     value={startTime}
                     onChange={(e) => setStartTime(e.target.value)}
                     required
-                    className="text-xs"
+                    className="h-9 text-xs"
                   />
                 </div>
-                <div className="space-y-1">
-                  <Label htmlFor="b-end" className="text-xs">
+                <div className="space-y-1.5">
+                  <Label htmlFor="b-end" className="text-xs font-semibold text-[#111827]">
                     {t("booking.endTimeLabel")}
                   </Label>
                   <Input
@@ -242,13 +280,13 @@ export function BookingDrawer({
                     value={endTime}
                     onChange={(e) => setEndTime(e.target.value)}
                     required
-                    className="text-xs"
+                    className="h-9 text-xs"
                   />
                 </div>
               </div>
 
               {/* Pilihan Bilik Mesyuarat (0 atau 1) */}
-              <div className="space-y-1.5 pt-2 border-t border-[#E2E5EC]">
+              <div className="space-y-2 pt-3 border-t border-[#E2E5EC]">
                 <div className="flex items-center gap-1.5 font-semibold text-[#111827]">
                   <DoorOpen className="h-4 w-4 text-[#1B3A8C]" />
                   <span>{t("booking.roomSelection")}</span>
@@ -256,7 +294,7 @@ export function BookingDrawer({
                 <select
                   value={selectedRoomId}
                   onChange={(e) => setSelectedRoomId(e.target.value)}
-                  className="w-full rounded-md border border-[#E2E5EC] bg-white p-2 text-xs text-[#111827] focus:outline-none focus:ring-1 focus:ring-[#1B3A8C]"
+                  className="h-9 w-full rounded-md border border-[#E2E5EC] bg-white px-3 text-xs text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#1B3A8C]"
                 >
                   <option value="">{t("booking.noRoom")}</option>
                   {rooms.map((rm) => (
@@ -268,40 +306,50 @@ export function BookingDrawer({
               </div>
 
               {/* Pilihan Peralatan IT (0 atau banyak) */}
-              <div className="space-y-1.5 pt-2 border-t border-[#E2E5EC]">
+              <div className="space-y-2 pt-3 border-t border-[#E2E5EC]">
                 <div className="flex items-center gap-1.5 font-semibold text-[#111827]">
                   <Laptop className="h-4 w-4 text-[#1B3A8C]" />
                   <span>{t("booking.equipmentSelection")}</span>
                 </div>
-                <div className="space-y-2 rounded-md border border-[#E2E5EC] p-2.5">
-                  {equipments.map((eq) => {
-                    const isChecked = selectedEquipments.includes(eq.id);
-                    return (
-                      <label
-                        key={eq.id}
-                        className="flex cursor-pointer items-center justify-between rounded p-1.5 hover:bg-[#F4F5F7]"
-                      >
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={() => toggleEquipment(eq.id)}
-                            className="rounded border-gray-300 text-[#1B3A8C] focus:ring-[#1B3A8C]"
-                          />
-                          <span className="font-medium">{eq.name}</span>
-                        </div>
-                        <Badge variant="outline" className="text-[10px]">
-                          {eq.total_quantity} {t("common.units")}
-                        </Badge>
-                      </label>
-                    );
-                  })}
+                <div className="space-y-1.5 rounded-lg border border-[#E2E5EC] bg-[#F4F5F7]/40 p-2.5">
+                  {equipments.length === 0 ? (
+                    <p className="py-2 text-center text-xs text-[#5B6472]">
+                      {t("booking.noEquipmentsAvailable")}
+                    </p>
+                  ) : (
+                    equipments.map((eq) => {
+                      const isChecked = selectedEquipments.includes(eq.id);
+                      return (
+                        <label
+                          key={eq.id}
+                          className={`flex cursor-pointer items-center justify-between rounded-md border px-2.5 py-2 transition-colors ${
+                            isChecked
+                              ? "border-[#1B3A8C]/40 bg-blue-50/70"
+                              : "border-transparent bg-white hover:bg-[#F4F5F7]"
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => toggleEquipment(eq.id)}
+                              className="h-4 w-4 rounded border-gray-300 text-[#1B3A8C] focus:ring-[#1B3A8C]"
+                            />
+                            <span className="font-medium text-[#111827]">{eq.name}</span>
+                          </div>
+                          <Badge variant="outline" className="bg-white text-[10px] font-medium text-[#5B6472]">
+                            {eq.total_quantity} {t("common.units")}
+                          </Badge>
+                        </label>
+                      );
+                    })
+                  )}
                 </div>
               </div>
 
               {/* Tujuan / Agenda */}
-              <div className="space-y-1.5">
-                <Label htmlFor="b-purpose" className="text-xs">
+              <div className="space-y-1.5 pt-1">
+                <Label htmlFor="b-purpose" className="text-xs font-semibold text-[#111827]">
                   {t("booking.purposeLabel")}
                 </Label>
                 <textarea
@@ -310,15 +358,24 @@ export function BookingDrawer({
                   placeholder={t("booking.purposePlaceholder")}
                   value={purpose}
                   onChange={(e) => setPurpose(e.target.value)}
-                  className="w-full rounded-md border border-[#E2E5EC] p-2 text-xs text-[#111827] focus:outline-none focus:ring-1 focus:ring-[#1B3A8C]"
+                  className="w-full rounded-md border border-[#E2E5EC] p-2.5 text-xs text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#1B3A8C]"
                 />
               </div>
 
-              <div className="pt-2">
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#E2E5EC]">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={onClose}
+                  disabled={loading}
+                  className="h-9 px-4 text-xs"
+                >
+                  {t("common.cancel")}
+                </Button>
                 <Button
                   type="submit"
                   disabled={loading}
-                  className="w-full bg-[#1B3A8C] hover:bg-[#142A66] text-white"
+                  className="h-9 flex-1 sm:flex-none sm:min-w-[200px] bg-[#1B3A8C] hover:bg-[#142A66] text-white text-xs font-semibold"
                 >
                   {loading ? (
                     <>

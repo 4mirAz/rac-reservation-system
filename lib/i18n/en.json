@@ -179,7 +179,11 @@
     "slotBusyAdmin": "Reserved by",
     "clickToBook": "Click to create reservation",
     "joinWaitingList": "Join Waiting List",
-    "bookSlot": "Book"
+    "bookSlot": "Book",
+    "monitorRoomsTitle": "Meeting Room Monitoring Calendar",
+    "monitorRoomsSubtitle": "Monitoring status and reservation schedule for 10 RAC Meeting Rooms (View-Only Mode).",
+    "monitorEquipmentTitle": "IT Equipment Monitoring Calendar",
+    "monitorEquipmentSubtitle": "Monitoring status and usage schedule for RAC IT Equipment (View-Only Mode)."
   },
   "resource": {
     "title": "RAC Resource Catalog",
@@ -224,6 +228,9 @@
     "pastDateError": "Dates and times cannot be set in the past.",
     "selectAtLeastOne": "Please select at least 1 room OR 1 piece of equipment.",
     "successCreated": "Reservation submitted successfully! Ref No: ",
+    "successSubmittedTitle": "Reservation Submitted!",
+    "successSubmittedDesc": "Your request has been sent to the RAC Administrator for review and approval.",
+    "noEquipmentsAvailable": "No active IT equipment is currently available.",
     "cancelBooking": "Cancel Reservation",
     "cancelConfirm": "Are you sure you want to cancel this reservation?",
     "cancelDirectSuccess": "Reservation cancelled immediately.",

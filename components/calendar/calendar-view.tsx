@@ -27,6 +27,7 @@ import { ChevronLeft, ChevronRight, Plus, Loader2 } from "lucide-react";
 interface CalendarViewProps {
   resources: any[];
   userRole?: string;
+  refreshKey?: number;
   onSlotClick: (date: Date, hour: number, minute: number, resourceId?: string) => void;
   onBusyClick?: (booking: any) => void;
 }
@@ -34,6 +35,7 @@ interface CalendarViewProps {
 export function CalendarView({
   resources,
   userRole = "staff",
+  refreshKey = 0,
   onSlotClick,
   onBusyClick,
 }: CalendarViewProps) {
@@ -54,6 +56,13 @@ export function CalendarView({
       setView("day");
     }
   }, []);
+
+  // Clear cache when a booking is created/updated externally
+  useEffect(() => {
+    if (refreshKey > 0) {
+      cacheRef.current.clear();
+    }
+  }, [refreshKey]);
 
   // Fetch calendar events whenever date, view, or resource filter changes
   useEffect(() => {
@@ -86,7 +95,7 @@ export function CalendarView({
       setLoading(false);
     }
     fetchCalendar();
-  }, [currentDate, selectedResource, view]);
+  }, [currentDate, selectedResource, view, refreshKey]);
 
   // Navigation handlers
   const handlePrev = () => {

@@ -179,7 +179,11 @@
     "slotBusyAdmin": "Ditempah oleh",
     "clickToBook": "Klik untuk buat tempahan",
     "joinWaitingList": "Sertai Senarai Menunggu",
-    "bookSlot": "Tempah"
+    "bookSlot": "Tempah",
+    "monitorRoomsTitle": "Kalendar Pantauan Bilik Mesyuarat",
+    "monitorRoomsSubtitle": "Pantauan status dan jadual tempahan 10 Bilik Mesyuarat RAC (Mod Pantauan Sahaja).",
+    "monitorEquipmentTitle": "Kalendar Pantauan Peralatan IT",
+    "monitorEquipmentSubtitle": "Pantauan status dan jadual penggunaan Peralatan IT RAC (Mod Pantauan Sahaja)."
   },
   "resource": {
     "title": "Katalog Sumber RAC",
@@ -224,6 +228,9 @@
     "pastDateError": "Tarikh dan masa tidak boleh pada masa yang telah lepas.",
     "selectAtLeastOne": "Sila pilih sekurang-kurangnya 1 bilik ATAU 1 peralatan IT.",
     "successCreated": "Tempahan berjaya dihantar! No. Rujukan: ",
+    "successSubmittedTitle": "Tempahan Berjaya Dihantar!",
+    "successSubmittedDesc": "Permohonan telah dihantar kepada Pentadbir RAC untuk disemak dan diluluskan.",
+    "noEquipmentsAvailable": "Tiada peralatan IT aktif tersedia buat masa ini.",
     "cancelBooking": "Batalkan Tempahan",
     "cancelConfirm": "Adakah anda pasti ingin membatalkan tempahan ini?",
     "cancelDirectSuccess": "Tempahan berjaya dibatalkan serta-merta.",
