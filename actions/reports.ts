@@ -6,7 +6,7 @@
  * Mengikut spesifikasi PRD FR9, FR11, Seksyen 11 & API_CONTRACT.md
  */
 
-import { createClient } from "@/lib/supabase/server";
+import { getFastSessionUser } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export interface ReportData {
@@ -26,8 +26,7 @@ export async function getReport(filter?: {
   month?: string;
   resourceId?: string;
 }): Promise<ReportData> {
-  const supabase = createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getFastSessionUser();
 
   if (!user) {
     return {
@@ -143,8 +142,7 @@ export async function getReport(filter?: {
  * PRD FR9.4: Eksport CSV cukup, tiada keperluan PDF dalam MVP
  */
 export async function exportReportCSV(): Promise<string> {
-  const supabase = createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getFastSessionUser();
   if (!user) return "";
 
   const adminSupabase = createAdminClient();

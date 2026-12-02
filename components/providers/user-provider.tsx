@@ -1,7 +1,7 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
-import { setCacheScope } from "@/lib/client-cache";
+import React, { createContext, useContext, useState, useEffect, useRef } from "react";
+import { setCacheScope, getCached, setCached } from "@/lib/client-cache";
 
 export interface UserProfile {
   id: string;
@@ -32,13 +32,51 @@ export function UserProvider({
   children: React.ReactNode;
 }) {
   const [profile, setProfile] = useState<UserProfile | null>(initialProfile);
+  const preloadedUserRef = useRef<string | null>(null);
 
   // Selaraskan cache scope jika pengguna bertukar peranan demo atau log masuk akaun lain
   setCacheScope(initialProfile?.id ?? null);
 
   useEffect(() => {
     setProfile(initialProfile);
-    setCacheScope(initialProfile?.id ?? null);
+    const uid = initialProfile?.id ?? null;
+    setCacheScope(uid);
+
+    if (!uid || preloadedUserRef.current === uid) return;
+    preloadedUserRef.current = uid;
+
+    // Panaskan cache semua tab lain di latar belakang supaya pertukaran halaman berlaku serta-merta (0ms)
+    const timer = setTimeout(() => {
+      fetch("/api/preload", { credentials: "same-origin" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((payload) => {
+          if (!payload?.ok || preloadedUserRef.current !== uid) return;
+          if (payload.resources && !getCached("resources")) {
+            setCached("resources", payload.resources);
+          }
+          if (payload.notifications && !getCached("notifications")) {
+            setCached("notifications", payload.notifications);
+          }
+          if (payload.bookings && !getCached("bookings:all:")) {
+            setCached("bookings:all:", payload.bookings);
+          }
+          if (payload.waitingList && !getCached("waiting-list")) {
+            setCached("waiting-list", payload.waitingList);
+          }
+          if (payload.approvals && !getCached("approvals")) {
+            setCached("approvals", payload.approvals);
+          }
+          if (payload.users?.length && !getCached("admin-users")) {
+            setCached("admin-users", payload.users);
+          }
+          if (payload.reports && !getCached("reports")) {
+            setCached("reports", payload.reports);
+          }
+        })
+        .catch(() => {});
+    }, 80);
+
+    return () => clearTimeout(timer);
   }, [initialProfile]);
 
   return (

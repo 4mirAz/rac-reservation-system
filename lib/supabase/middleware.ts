@@ -139,8 +139,8 @@ export async function updateSession(request: NextRequest) {
       return supabaseResponse;
     }
 
-    // Cache sesi sah selama 30 saat untuk mengelak ulangan rangkaian pada setiap tukar halaman
-    const expiresAt = Date.now() + 30_000;
+    // Cache sesi sah selama 120 saat untuk mengelak ulangan rangkaian pada setiap tukar halaman
+    const expiresAt = Date.now() + 120_000;
     supabaseResponse.cookies.set(
       "rac_auth_cache",
       `${user.id}:${role}:${status}:${expiresAt}`,
@@ -148,7 +148,7 @@ export async function updateSession(request: NextRequest) {
         httpOnly: true,
         sameSite: "lax",
         path: "/",
-        maxAge: 30,
+        maxAge: 120,
       }
     );
   }

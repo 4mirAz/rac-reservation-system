@@ -35,3 +35,16 @@ export function createClient() {
     }
   );
 }
+
+/**
+ * Pembacaan sesi tempatan pantas (<1ms) daripada cookie untuk pertanyaan bacaan (read-only).
+ * Mutasi tulis tetap menggunakan auth.getUser() untuk pengesahan ketat dengan pelayan Auth.
+ */
+export async function getFastSessionUser() {
+  const supabase = createClient();
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  return session?.user ?? null;
+}

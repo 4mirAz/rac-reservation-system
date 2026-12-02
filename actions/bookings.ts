@@ -7,7 +7,7 @@
  */
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getFastSessionUser } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { processNextInWaitingList } from "@/actions/waiting-list";
 import { z } from "zod";
@@ -321,9 +321,7 @@ export async function createBooking(input: CreateBookingInput): Promise<ActionRe
  * 2. Senarai Tempahan Saya (getMyBookings)
  */
 export async function getMyBookings(filter?: { status?: string; search?: string }) {
-  const supabase = createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-
+  const user = await getFastSessionUser();
   if (!user) return [];
 
   const adminSupabase = createAdminClient();
@@ -375,9 +373,7 @@ export async function getMyBookings(filter?: { status?: string; search?: string 
  * 3. Dapatkan Butiran Tempahan (getBookingDetail)
  */
 export async function getBookingDetail(bookingId: string) {
-  const supabase = createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-
+  const user = await getFastSessionUser();
   if (!user) return null;
 
   const adminSupabase = createAdminClient();
@@ -425,7 +421,7 @@ export async function getBookingDetail(bookingId: string) {
   if (error || !booking) return null;
 
   // Semakan Akses Keselamatan
-  const { data: myProfile } = await supabase
+  const { data: myProfile } = await adminSupabase
     .from("profiles")
     .select("role")
     .eq("id", user.id)
@@ -873,17 +869,15 @@ export async function confirmCancelRequest(bookingId: string): Promise<ActionRes
  * 8. Dapatkan Senarai Menunggu Kelulusan untuk Halaman Pentadbir (getPendingApprovals)
  */
 export async function getPendingApprovals() {
-  const supabase = createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-
+  const user = await getFastSessionUser();
   if (!user) return [];
 
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+  const adminSupabase = createAdminClient();
+  const { data: profile } = await adminSupabase.from("profiles").select("role").eq("id", user.id).single();
   const role = profile?.role;
 
   if (role !== "admin" && role !== "it_admin") return [];
 
-  const adminSupabase = createAdminClient();
   let query = adminSupabase
     .from("approvals")
     .select(`

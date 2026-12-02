@@ -1,13 +1,13 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getFastSessionUser } from "@/lib/supabase/server";
 
 export default async function HomePage() {
-  const supabase = createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getFastSessionUser();
 
   if (!user) {
     redirect("/login");
   } else {
+    const supabase = createClient();
     const { data: profile } = await supabase
       .from("profiles")
       .select("role, status")

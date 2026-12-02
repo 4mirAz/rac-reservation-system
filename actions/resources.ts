@@ -7,7 +7,7 @@
  */
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getFastSessionUser } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { z } from "zod";
 
@@ -252,14 +252,14 @@ export async function deleteResource(id: string): Promise<ActionResult> {
  * - IT Admin nampak detail penuh bagi peralatan IT.
  */
 export async function getCalendarWeek(startDate: string, endDate: string, resourceId?: string) {
-  const supabase = createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getFastSessionUser();
 
   let userRole = "staff";
-  let currentUserId = user?.id || null;
+  const currentUserId = user?.id || null;
+  const adminSupabase = createAdminClient();
 
   if (user) {
-    const { data: profile } = await supabase
+    const { data: profile } = await adminSupabase
       .from("profiles")
       .select("role")
       .eq("id", user.id)
@@ -268,7 +268,6 @@ export async function getCalendarWeek(startDate: string, endDate: string, resour
   }
 
   // Dapatkan tempahan dalam julat tarikh minggu tersebut
-  const adminSupabase = createAdminClient();
   let query = adminSupabase
     .from("booking_items")
     .select(`

@@ -9,7 +9,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getFastSessionUser } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   signUpSchema,
@@ -406,12 +406,11 @@ export async function signOutStaff() {
  */
 export async function getCurrentProfile() {
   try {
-    const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-
+    const user = await getFastSessionUser();
     if (!user) return null;
 
-    const { data: profile, error } = await supabase
+    const adminSupabase = createAdminClient();
+    const { data: profile, error } = await adminSupabase
       .from("profiles")
       .select("*")
       .eq("id", user.id)
@@ -422,6 +421,33 @@ export async function getCurrentProfile() {
     return profile;
   } catch {
     return null;
+  }
+}
+
+/**
+ * 4b. Dapatkan Profil & Bilangan Notifikasi Serentak untuk Shell Dashboard
+ */
+export async function getDashboardShellData() {
+  try {
+    const user = await getFastSessionUser();
+    if (!user) return { profile: null, unreadCount: 0 };
+
+    const adminSupabase = createAdminClient();
+    const [{ data: profile }, { count }] = await Promise.all([
+      adminSupabase.from("profiles").select("*").eq("id", user.id).single(),
+      adminSupabase
+        .from("notifications")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", user.id)
+        .eq("is_read", false),
+    ]);
+
+    return {
+      profile: profile || null,
+      unreadCount: count || 0,
+    };
+  } catch {
+    return { profile: null, unreadCount: 0 };
   }
 }
 
@@ -589,12 +615,11 @@ export async function updateUserStatusAndRole(input: UpdateUserStatusInput): Pro
  */
 export async function getUsersList() {
   try {
-    const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-
+    const user = await getFastSessionUser();
     if (!user) return [];
 
-    const { data: caller } = await supabase
+    const adminSupabase = createAdminClient();
+    const { data: caller } = await adminSupabase
       .from("profiles")
       .select("role")
       .eq("id", user.id)
@@ -604,7 +629,7 @@ export async function getUsersList() {
       return [];
     }
 
-    const { data: users, error } = await supabase
+    const { data: users, error } = await adminSupabase
       .from("profiles")
       .select("*")
       .order("created_at", { ascending: false });

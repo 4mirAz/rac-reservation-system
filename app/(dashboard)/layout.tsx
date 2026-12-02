@@ -1,6 +1,5 @@
 import React from "react";
-import { getCurrentProfile } from "@/actions/auth";
-import { getUnreadNotificationCount } from "@/actions/notifications";
+import { getDashboardShellData } from "@/actions/auth";
 import { Header } from "@/components/layout/header";
 import { Sidebar } from "@/components/layout/sidebar";
 import { UserProvider } from "@/components/providers/user-provider";
@@ -10,10 +9,7 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const [profile, unreadCount] = await Promise.all([
-    getCurrentProfile(),
-    getUnreadNotificationCount(),
-  ]);
+  const { profile, unreadCount } = await getDashboardShellData();
 
   return (
     <UserProvider initialProfile={profile}>

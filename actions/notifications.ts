@@ -7,12 +7,11 @@
  */
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getFastSessionUser } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function getUnreadNotificationCount(): Promise<number> {
-  const supabase = createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getFastSessionUser();
   if (!user) return 0;
 
   const adminSupabase = createAdminClient();
@@ -27,12 +26,11 @@ export async function getUnreadNotificationCount(): Promise<number> {
 }
 
 export async function listNotifications() {
-  const supabase = createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-
+  const user = await getFastSessionUser();
   if (!user) return [];
 
-  const { data: notifs, error } = await supabase
+  const adminSupabase = createAdminClient();
+  const { data: notifs, error } = await adminSupabase
     .from("notifications")
     .select("*")
     .eq("user_id", user.id)

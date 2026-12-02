@@ -7,7 +7,7 @@
  */
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getFastSessionUser } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export interface ActionResult<T = any> {
@@ -201,11 +201,11 @@ export async function processNextInWaitingList(resourceId: string) {
  * 5. Senarai Waiting List Saya (getMyWaitingList)
  */
 export async function getMyWaitingList() {
-  const supabase = createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getFastSessionUser();
   if (!user) return [];
 
-  const { data, error } = await supabase
+  const adminSupabase = createAdminClient();
+  const { data, error } = await adminSupabase
     .from("waiting_list")
     .select("*, resources(*)")
     .eq("user_id", user.id)

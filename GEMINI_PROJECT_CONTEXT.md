@@ -54,6 +54,7 @@ app/(dashboard)/profile/page.tsx
 app/(dashboard)/reports/page.tsx
 app/(dashboard)/resources/page.tsx
 app/(dashboard)/waiting-list/page.tsx
+app/api/preload/route.ts
 app/globals.css
 app/layout.tsx
 app/page.tsx
@@ -117,7 +118,7 @@ tsconfig.json
 
 ---
 
-## 3. Source Code Files (83 files)
+## 3. Source Code Files (84 files)
 
 
 ### File: `.agents/skills/anti-ai-slop/SKILL.md`
@@ -226,7 +227,7 @@ description: Elite taste and visual design system, high aesthetic standards, int
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getFastSessionUser } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   signUpSchema,
@@ -623,12 +624,11 @@ export async function signOutStaff() {
  */
 export async function getCurrentProfile() {
   try {
-    const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-
+    const user = await getFastSessionUser();
     if (!user) return null;
 
-    const { data: profile, error } = await supabase
+    const adminSupabase = createAdminClient();
+    const { data: profile, error } = await adminSupabase
       .from("profiles")
       .select("*")
       .eq("id", user.id)
@@ -639,6 +639,33 @@ export async function getCurrentProfile() {
     return profile;
   } catch {
     return null;
+  }
+}
+
+/**
+ * 4b. Dapatkan Profil & Bilangan Notifikasi Serentak untuk Shell Dashboard
+ */
+export async function getDashboardShellData() {
+  try {
+    const user = await getFastSessionUser();
+    if (!user) return { profile: null, unreadCount: 0 };
+
+    const adminSupabase = createAdminClient();
+    const [{ data: profile }, { count }] = await Promise.all([
+      adminSupabase.from("profiles").select("*").eq("id", user.id).single(),
+      adminSupabase
+        .from("notifications")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", user.id)
+        .eq("is_read", false),
+    ]);
+
+    return {
+      profile: profile || null,
+      unreadCount: count || 0,
+    };
+  } catch {
+    return { profile: null, unreadCount: 0 };
   }
 }
 
@@ -806,12 +833,11 @@ export async function updateUserStatusAndRole(input: UpdateUserStatusInput): Pro
  */
 export async function getUsersList() {
   try {
-    const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-
+    const user = await getFastSessionUser();
     if (!user) return [];
 
-    const { data: caller } = await supabase
+    const adminSupabase = createAdminClient();
+    const { data: caller } = await adminSupabase
       .from("profiles")
       .select("role")
       .eq("id", user.id)
@@ -821,7 +847,7 @@ export async function getUsersList() {
       return [];
     }
 
-    const { data: users, error } = await supabase
+    const { data: users, error } = await adminSupabase
       .from("profiles")
       .select("*")
       .order("created_at", { ascending: false });
@@ -852,7 +878,7 @@ export async function getUsersList() {
  */
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getFastSessionUser } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { processNextInWaitingList } from "@/actions/waiting-list";
 import { z } from "zod";
@@ -1166,9 +1192,7 @@ export async function createBooking(input: CreateBookingInput): Promise<ActionRe
  * 2. Senarai Tempahan Saya (getMyBookings)
  */
 export async function getMyBookings(filter?: { status?: string; search?: string }) {
-  const supabase = createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-
+  const user = await getFastSessionUser();
   if (!user) return [];
 
   const adminSupabase = createAdminClient();
@@ -1220,9 +1244,7 @@ export async function getMyBookings(filter?: { status?: string; search?: string 
  * 3. Dapatkan Butiran Tempahan (getBookingDetail)
  */
 export async function getBookingDetail(bookingId: string) {
-  const supabase = createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-
+  const user = await getFastSessionUser();
   if (!user) return null;
 
   const adminSupabase = createAdminClient();
@@ -1270,7 +1292,7 @@ export async function getBookingDetail(bookingId: string) {
   if (error || !booking) return null;
 
   // Semakan Akses Keselamatan
-  const { data: myProfile } = await supabase
+  const { data: myProfile } = await adminSupabase
     .from("profiles")
     .select("role")
     .eq("id", user.id)
@@ -1718,17 +1740,15 @@ export async function confirmCancelRequest(bookingId: string): Promise<ActionRes
  * 8. Dapatkan Senarai Menunggu Kelulusan untuk Halaman Pentadbir (getPendingApprovals)
  */
 export async function getPendingApprovals() {
-  const supabase = createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-
+  const user = await getFastSessionUser();
   if (!user) return [];
 
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+  const adminSupabase = createAdminClient();
+  const { data: profile } = await adminSupabase.from("profiles").select("role").eq("id", user.id).single();
   const role = profile?.role;
 
   if (role !== "admin" && role !== "it_admin") return [];
 
-  const adminSupabase = createAdminClient();
   let query = adminSupabase
     .from("approvals")
     .select(`
@@ -1795,12 +1815,11 @@ export async function getPendingApprovals() {
  */
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getFastSessionUser } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function getUnreadNotificationCount(): Promise<number> {
-  const supabase = createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getFastSessionUser();
   if (!user) return 0;
 
   const adminSupabase = createAdminClient();
@@ -1815,12 +1834,11 @@ export async function getUnreadNotificationCount(): Promise<number> {
 }
 
 export async function listNotifications() {
-  const supabase = createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-
+  const user = await getFastSessionUser();
   if (!user) return [];
 
-  const { data: notifs, error } = await supabase
+  const adminSupabase = createAdminClient();
+  const { data: notifs, error } = await adminSupabase
     .from("notifications")
     .select("*")
     .eq("user_id", user.id)
@@ -1879,7 +1897,7 @@ export async function markAllNotificationsRead() {
  * Mengikut spesifikasi PRD FR9, FR11, Seksyen 11 & API_CONTRACT.md
  */
 
-import { createClient } from "@/lib/supabase/server";
+import { getFastSessionUser } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export interface ReportData {
@@ -1899,8 +1917,7 @@ export async function getReport(filter?: {
   month?: string;
   resourceId?: string;
 }): Promise<ReportData> {
-  const supabase = createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getFastSessionUser();
 
   if (!user) {
     return {
@@ -2016,8 +2033,7 @@ export async function getReport(filter?: {
  * PRD FR9.4: Eksport CSV cukup, tiada keperluan PDF dalam MVP
  */
 export async function exportReportCSV(): Promise<string> {
-  const supabase = createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getFastSessionUser();
   if (!user) return "";
 
   const adminSupabase = createAdminClient();
@@ -2095,7 +2111,7 @@ export async function exportReportCSV(): Promise<string> {
  */
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getFastSessionUser } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { z } from "zod";
 
@@ -2340,14 +2356,14 @@ export async function deleteResource(id: string): Promise<ActionResult> {
  * - IT Admin nampak detail penuh bagi peralatan IT.
  */
 export async function getCalendarWeek(startDate: string, endDate: string, resourceId?: string) {
-  const supabase = createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getFastSessionUser();
 
   let userRole = "staff";
-  let currentUserId = user?.id || null;
+  const currentUserId = user?.id || null;
+  const adminSupabase = createAdminClient();
 
   if (user) {
-    const { data: profile } = await supabase
+    const { data: profile } = await adminSupabase
       .from("profiles")
       .select("role")
       .eq("id", user.id)
@@ -2356,7 +2372,6 @@ export async function getCalendarWeek(startDate: string, endDate: string, resour
   }
 
   // Dapatkan tempahan dalam julat tarikh minggu tersebut
-  const adminSupabase = createAdminClient();
   let query = adminSupabase
     .from("booking_items")
     .select(`
@@ -2440,7 +2455,7 @@ export async function getCalendarWeek(startDate: string, endDate: string, resour
  */
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getFastSessionUser } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export interface ActionResult<T = any> {
@@ -2634,11 +2649,11 @@ export async function processNextInWaitingList(resourceId: string) {
  * 5. Senarai Waiting List Saya (getMyWaitingList)
  */
 export async function getMyWaitingList() {
-  const supabase = createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getFastSessionUser();
   if (!user) return [];
 
-  const { data, error } = await supabase
+  const adminSupabase = createAdminClient();
+  const { data, error } = await adminSupabase
     .from("waiting_list")
     .select("*, resources(*)")
     .eq("user_id", user.id)
@@ -5333,8 +5348,7 @@ export default function CalendarPage() {
 
 ```typescript
 import React from "react";
-import { getCurrentProfile } from "@/actions/auth";
-import { getUnreadNotificationCount } from "@/actions/notifications";
+import { getDashboardShellData } from "@/actions/auth";
 import { Header } from "@/components/layout/header";
 import { Sidebar } from "@/components/layout/sidebar";
 import { UserProvider } from "@/components/providers/user-provider";
@@ -5344,10 +5358,7 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const [profile, unreadCount] = await Promise.all([
-    getCurrentProfile(),
-    getUnreadNotificationCount(),
-  ]);
+  const { profile, unreadCount } = await getDashboardShellData();
 
   return (
     <UserProvider initialProfile={profile}>
@@ -6349,6 +6360,83 @@ export default function WaitingListPage() {
 ```
 
 ---
+### File: `app/api/preload/route.ts`
+
+```typescript
+import { NextResponse } from "next/server";
+import { getFastSessionUser } from "@/lib/supabase/server";
+import { listResources } from "@/actions/resources";
+import { listNotifications } from "@/actions/notifications";
+import { getMyBookings, getPendingApprovals } from "@/actions/bookings";
+import { getMyWaitingList } from "@/actions/waiting-list";
+import { getUsersList } from "@/actions/auth";
+import { getReport } from "@/actions/reports";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * Endpoint GET selari untuk memanaskan cache semua tab dashboard di latar belakang
+ * tanpa sekatan giliran Server Action Next.js 14.
+ */
+export async function GET() {
+  try {
+    const user = await getFastSessionUser();
+    if (!user) {
+      return NextResponse.json({ ok: false }, { status: 401 });
+    }
+
+    const adminSupabase = createAdminClient();
+    const { data: profile } = await adminSupabase
+      .from("profiles")
+      .select("role")
+      .eq("id", user.id)
+      .single();
+
+    const role = profile?.role || "staff";
+
+    if (role === "staff") {
+      const [resources, notifications, bookings, waitingList] = await Promise.all([
+        listResources(),
+        listNotifications(),
+        getMyBookings({ status: "all" }),
+        getMyWaitingList(),
+      ]);
+      return NextResponse.json({
+        ok: true,
+        role,
+        resources,
+        notifications,
+        bookings,
+        waitingList,
+      });
+    }
+
+    const [resources, notifications, approvals, users, reports] = await Promise.all([
+      listResources(),
+      listNotifications(),
+      getPendingApprovals(),
+      role === "admin" ? getUsersList() : Promise.resolve([]),
+      getReport(),
+    ]);
+
+    return NextResponse.json({
+      ok: true,
+      role,
+      resources,
+      notifications,
+      approvals,
+      users,
+      reports,
+    });
+  } catch {
+    return NextResponse.json({ ok: false }, { status: 500 });
+  }
+}
+
+```
+
+---
 ### File: `app/globals.css`
 
 ```css
@@ -6446,15 +6534,15 @@ export default function RootLayout({
 
 ```typescript
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getFastSessionUser } from "@/lib/supabase/server";
 
 export default async function HomePage() {
-  const supabase = createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getFastSessionUser();
 
   if (!user) {
     redirect("/login");
   } else {
+    const supabase = createClient();
     const { data: profile } = await supabase
       .from("profiles")
       .select("role, status")
@@ -8198,8 +8286,8 @@ export function useI18n() {
 ```typescript
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
-import { setCacheScope } from "@/lib/client-cache";
+import React, { createContext, useContext, useState, useEffect, useRef } from "react";
+import { setCacheScope, getCached, setCached } from "@/lib/client-cache";
 
 export interface UserProfile {
   id: string;
@@ -8230,13 +8318,51 @@ export function UserProvider({
   children: React.ReactNode;
 }) {
   const [profile, setProfile] = useState<UserProfile | null>(initialProfile);
+  const preloadedUserRef = useRef<string | null>(null);
 
   // Selaraskan cache scope jika pengguna bertukar peranan demo atau log masuk akaun lain
   setCacheScope(initialProfile?.id ?? null);
 
   useEffect(() => {
     setProfile(initialProfile);
-    setCacheScope(initialProfile?.id ?? null);
+    const uid = initialProfile?.id ?? null;
+    setCacheScope(uid);
+
+    if (!uid || preloadedUserRef.current === uid) return;
+    preloadedUserRef.current = uid;
+
+    // Panaskan cache semua tab lain di latar belakang supaya pertukaran halaman berlaku serta-merta (0ms)
+    const timer = setTimeout(() => {
+      fetch("/api/preload", { credentials: "same-origin" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((payload) => {
+          if (!payload?.ok || preloadedUserRef.current !== uid) return;
+          if (payload.resources && !getCached("resources")) {
+            setCached("resources", payload.resources);
+          }
+          if (payload.notifications && !getCached("notifications")) {
+            setCached("notifications", payload.notifications);
+          }
+          if (payload.bookings && !getCached("bookings:all:")) {
+            setCached("bookings:all:", payload.bookings);
+          }
+          if (payload.waitingList && !getCached("waiting-list")) {
+            setCached("waiting-list", payload.waitingList);
+          }
+          if (payload.approvals && !getCached("approvals")) {
+            setCached("approvals", payload.approvals);
+          }
+          if (payload.users?.length && !getCached("admin-users")) {
+            setCached("admin-users", payload.users);
+          }
+          if (payload.reports && !getCached("reports")) {
+            setCached("reports", payload.reports);
+          }
+        })
+        .catch(() => {});
+    }, 80);
+
+    return () => clearTimeout(timer);
   }, [initialProfile]);
 
   return (
@@ -11317,8 +11443,8 @@ export async function updateSession(request: NextRequest) {
       return supabaseResponse;
     }
 
-    // Cache sesi sah selama 30 saat untuk mengelak ulangan rangkaian pada setiap tukar halaman
-    const expiresAt = Date.now() + 30_000;
+    // Cache sesi sah selama 120 saat untuk mengelak ulangan rangkaian pada setiap tukar halaman
+    const expiresAt = Date.now() + 120_000;
     supabaseResponse.cookies.set(
       "rac_auth_cache",
       `${user.id}:${role}:${status}:${expiresAt}`,
@@ -11326,7 +11452,7 @@ export async function updateSession(request: NextRequest) {
         httpOnly: true,
         sameSite: "lax",
         path: "/",
-        maxAge: 30,
+        maxAge: 120,
       }
     );
   }
@@ -11406,6 +11532,19 @@ export function createClient() {
       },
     }
   );
+}
+
+/**
+ * Pembacaan sesi tempatan pantas (<1ms) daripada cookie untuk pertanyaan bacaan (read-only).
+ * Mutasi tulis tetap menggunakan auth.getUser() untuk pengesahan ketat dengan pelayan Auth.
+ */
+export async function getFastSessionUser() {
+  const supabase = createClient();
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  return session?.user ?? null;
 }
 
 ```
