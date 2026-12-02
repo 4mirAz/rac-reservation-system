@@ -1,10 +1,15 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import { format } from "date-fns";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { getResourceImage } from "@/lib/resource-images";
+import {
+  localizeResourceName,
+  localizeResourceLocation,
+  localizeResourceFacilities,
+} from "@/lib/i18n/localize-resource";
 import { createBooking } from "@/actions/bookings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,7 +36,8 @@ export function BookingDrawer({
   initialResourceId,
   onSuccess,
 }: BookingDrawerProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const bodyRef = useRef<HTMLDivElement>(null);
 
   const rooms = resources.filter((r) => r.type === "meeting_room" && r.status === "active");
   const equipments = resources.filter((r) => r.type === "equipment" && r.status === "active");
@@ -91,6 +97,13 @@ export function BookingDrawer({
       setPurpose("");
       setErrorMsg(null);
       setSuccessCode(null);
+
+      // Pastikan posisi scroll sentiasa bermula di paling atas supaya Tajuk & Tarikh tidak tersembunyi
+      requestAnimationFrame(() => {
+        if (bodyRef.current) {
+          bodyRef.current.scrollTop = 0;
+        }
+      });
     }
   }, [isOpen, initialDate, initialHour, initialResourceId]);
 
@@ -175,9 +188,9 @@ export function BookingDrawer({
       aria-modal="true"
       aria-labelledby="booking-modal-title"
     >
-      <div className="relative flex w-full max-w-[540px] max-h-[90vh] flex-col overflow-hidden rounded-xl border border-[#E2E5EC] bg-white shadow-2xl">
+      <div className="relative flex w-full max-w-[620px] max-h-[92vh] flex-col overflow-hidden rounded-xl border border-[#E2E5EC] bg-white shadow-2xl">
         {/* Header Modal */}
-        <div className="shrink-0 flex items-start justify-between gap-4 border-b border-[#E2E5EC] bg-white px-5 py-4">
+        <div className="shrink-0 flex items-start justify-between gap-4 border-b border-[#E2E5EC] bg-white px-5 py-3.5">
           <div>
             <h2 id="booking-modal-title" className="text-base font-bold text-[#111827]">
               {t("booking.newTitle")}
@@ -200,7 +213,7 @@ export function BookingDrawer({
         </div>
 
         {/* Kandungan Borang */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4 text-xs">
+        <div ref={bodyRef} className="flex-1 overflow-y-auto px-5 py-3.5 space-y-3.5 text-xs">
           {errorMsg && (
             <div className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-red-800">
               <AlertCircle className="h-4 w-4 shrink-0 text-red-600 mt-0.5" />
@@ -228,9 +241,9 @@ export function BookingDrawer({
               </Button>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form id="booking-modal-form" onSubmit={handleSubmit} className="space-y-3.5">
               {/* Tajuk Mesyuarat */}
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 <Label htmlFor="b-title" className="text-xs font-semibold text-[#111827]">
                   {t("booking.titleLabel")} <span className="text-red-600">*</span>
                 </Label>
@@ -245,8 +258,8 @@ export function BookingDrawer({
               </div>
 
               {/* Tarikh & Masa */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="space-y-1.5">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                <div className="space-y-1">
                   <Label htmlFor="b-date" className="text-xs font-semibold text-[#111827]">
                     {t("booking.dateLabel")}
                   </Label>
@@ -259,7 +272,7 @@ export function BookingDrawer({
                     className="h-9 text-xs"
                   />
                 </div>
-                <div className="space-y-1.5">
+                <div className="space-y-1">
                   <Label htmlFor="b-start" className="text-xs font-semibold text-[#111827]">
                     {t("booking.startTimeLabel")}
                   </Label>
@@ -272,7 +285,7 @@ export function BookingDrawer({
                     className="h-9 text-xs"
                   />
                 </div>
-                <div className="space-y-1.5">
+                <div className="space-y-1">
                   <Label htmlFor="b-end" className="text-xs font-semibold text-[#111827]">
                     {t("booking.endTimeLabel")}
                   </Label>
@@ -288,7 +301,7 @@ export function BookingDrawer({
               </div>
 
               {/* Pilihan Bilik Mesyuarat (0 atau 1) */}
-              <div className="space-y-2 pt-3 border-t border-[#E2E5EC]">
+              <div className="space-y-1.5 pt-2.5 border-t border-[#E2E5EC]">
                 <div className="flex items-center gap-1.5 font-semibold text-[#111827]">
                   <DoorOpen className="h-4 w-4 text-[#1B3A8C]" />
                   <span>{t("booking.roomSelection")}</span>
@@ -301,31 +314,34 @@ export function BookingDrawer({
                   <option value="">{t("booking.noRoom")}</option>
                   {rooms.map((rm) => (
                     <option key={rm.id} value={rm.id}>
-                      {rm.name} ({t("common.capacity")}: {rm.capacity} {t("common.people")}) - {rm.location}
+                      {localizeResourceName(rm.name, locale)} ({t("common.capacity")}: {rm.capacity} {t("common.people")}) - {localizeResourceLocation(rm.location, locale)}
                     </option>
                   ))}
                 </select>
                 {selectedRoomId && (() => {
                   const selectedRoom = rooms.find((r) => r.id === selectedRoomId);
                   if (!selectedRoom) return null;
+                  const roomTitle = localizeResourceName(selectedRoom.name, locale);
                   return (
-                    <div className="mt-2 flex items-center gap-3 rounded-lg border border-[#E2E5EC] bg-[#F4F5F7]/60 p-2">
-                      <div className="relative h-12 w-20 shrink-0 overflow-hidden rounded border border-[#E2E5EC] bg-white">
+                    <div className="mt-1.5 flex items-center gap-3 rounded-lg border border-[#E2E5EC] bg-[#F4F5F7]/60 p-2">
+                      <div className="relative h-11 w-16 shrink-0 overflow-hidden rounded border border-[#E2E5EC] bg-white">
                         <Image
                           src={getResourceImage(selectedRoom)}
-                          alt={selectedRoom.name}
+                          alt={roomTitle}
                           fill
-                          sizes="80px"
+                          sizes="64px"
                           className="object-cover"
                         />
                       </div>
                       <div className="min-w-0 text-[11px]">
-                        <p className="font-bold text-[#111827] truncate">{selectedRoom.name}</p>
+                        <p className="font-bold text-[#111827] truncate">{roomTitle}</p>
                         <p className="text-[#5B6472] truncate">
-                          {selectedRoom.capacity} {t("common.people")} • {selectedRoom.location}
+                          {selectedRoom.capacity} {t("common.people")} • {localizeResourceLocation(selectedRoom.location, locale)}
                         </p>
                         {selectedRoom.facilities && (
-                          <p className="text-[10px] text-[#5B6472] truncate">{selectedRoom.facilities}</p>
+                          <p className="text-[10px] text-[#5B6472] truncate">
+                            {localizeResourceFacilities(selectedRoom.facilities, locale)}
+                          </p>
                         )}
                       </div>
                     </div>
@@ -333,48 +349,49 @@ export function BookingDrawer({
                 })()}
               </div>
 
-              {/* Pilihan Peralatan IT (0 atau banyak) */}
-              <div className="space-y-2 pt-3 border-t border-[#E2E5EC]">
+              {/* Pilihan Peralatan IT (0 atau banyak - Grid 2 Kolum supaya padat & kemas) */}
+              <div className="space-y-1.5 pt-2.5 border-t border-[#E2E5EC]">
                 <div className="flex items-center gap-1.5 font-semibold text-[#111827]">
                   <Laptop className="h-4 w-4 text-[#1B3A8C]" />
                   <span>{t("booking.equipmentSelection")}</span>
                 </div>
-                <div className="space-y-1.5 rounded-lg border border-[#E2E5EC] bg-[#F4F5F7]/40 p-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 rounded-lg border border-[#E2E5EC] bg-[#F4F5F7]/40 p-2">
                   {equipments.length === 0 ? (
-                    <p className="py-2 text-center text-xs text-[#5B6472]">
+                    <p className="col-span-full py-2 text-center text-xs text-[#5B6472]">
                       {t("booking.noEquipmentsAvailable")}
                     </p>
                   ) : (
                     equipments.map((eq) => {
                       const isChecked = selectedEquipments.includes(eq.id);
+                      const eqTitle = localizeResourceName(eq.name, locale);
                       return (
                         <label
                           key={eq.id}
-                          className={`flex cursor-pointer items-center justify-between rounded-md border px-2.5 py-2 transition-colors ${
+                          className={`flex cursor-pointer items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 transition-colors ${
                             isChecked
                               ? "border-[#1B3A8C]/40 bg-blue-50/70"
                               : "border-transparent bg-white hover:bg-[#F4F5F7]"
                           }`}
                         >
-                          <div className="flex items-center gap-2.5">
+                          <div className="flex items-center gap-2 min-w-0">
                             <input
                               type="checkbox"
                               checked={isChecked}
                               onChange={() => toggleEquipment(eq.id)}
-                              className="h-4 w-4 rounded border-gray-300 text-[#1B3A8C] focus:ring-[#1B3A8C]"
+                              className="h-3.5 w-3.5 shrink-0 rounded border-gray-300 text-[#1B3A8C] focus:ring-[#1B3A8C]"
                             />
-                            <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded border border-[#E2E5EC] bg-[#F4F5F7]">
+                            <div className="relative h-7 w-7 shrink-0 overflow-hidden rounded border border-[#E2E5EC] bg-[#F4F5F7]">
                               <Image
                                 src={getResourceImage(eq)}
-                                alt={eq.name}
+                                alt={eqTitle}
                                 fill
-                                sizes="32px"
+                                sizes="28px"
                                 className="object-cover"
                               />
                             </div>
-                            <span className="font-medium text-[#111827]">{eq.name}</span>
+                            <span className="truncate font-medium text-[#111827]">{eqTitle}</span>
                           </div>
-                          <Badge variant="outline" className="bg-white text-[10px] font-medium text-[#5B6472]">
+                          <Badge variant="outline" className="shrink-0 bg-white text-[10px] font-medium text-[#5B6472]">
                             {eq.total_quantity} {t("common.units")}
                           </Badge>
                         </label>
@@ -385,7 +402,7 @@ export function BookingDrawer({
               </div>
 
               {/* Tujuan / Agenda */}
-              <div className="space-y-1.5 pt-1">
+              <div className="space-y-1">
                 <Label htmlFor="b-purpose" className="text-xs font-semibold text-[#111827]">
                   {t("booking.purposeLabel")}
                 </Label>
@@ -395,38 +412,42 @@ export function BookingDrawer({
                   placeholder={t("booking.purposePlaceholder")}
                   value={purpose}
                   onChange={(e) => setPurpose(e.target.value)}
-                  className="w-full rounded-md border border-[#E2E5EC] p-2.5 text-xs text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#1B3A8C]"
+                  className="w-full rounded-md border border-[#E2E5EC] p-2 text-xs text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#1B3A8C]"
                 />
-              </div>
-
-              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#E2E5EC]">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={onClose}
-                  disabled={loading}
-                  className="h-9 px-4 text-xs"
-                >
-                  {t("common.cancel")}
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={loading}
-                  className="h-9 flex-1 sm:flex-none sm:min-w-[200px] bg-[#1B3A8C] hover:bg-[#142A66] text-white text-xs font-semibold"
-                >
-                  {loading ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      {t("booking.checkingOverlap")}
-                    </>
-                  ) : (
-                    t("booking.submitBooking")
-                  )}
-                </Button>
               </div>
             </form>
           )}
         </div>
+
+        {/* Footer Tetap (Tidak Terpotong) */}
+        {!successCode && (
+          <div className="shrink-0 flex items-center justify-end gap-2.5 border-t border-[#E2E5EC] bg-white px-5 py-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              disabled={loading}
+              className="h-9 px-4 text-xs"
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button
+              type="submit"
+              form="booking-modal-form"
+              disabled={loading}
+              className="h-9 flex-1 sm:flex-none sm:min-w-[200px] bg-[#1B3A8C] hover:bg-[#142A66] text-white text-xs font-semibold"
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  {t("booking.checkingOverlap")}
+                </>
+              ) : (
+                t("booking.submitBooking")
+              )}
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -206,7 +206,7 @@ export default function RegisterPage() {
                       <Building className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#5B6472]" />
                       <Input
                         id="department"
-                        placeholder="Contoh: IT"
+                        placeholder={t("auth.departmentPlaceholder")}
                         value={department}
                         onChange={(e) => setDepartment(e.target.value)}
                         className="pl-8 h-9 text-xs"

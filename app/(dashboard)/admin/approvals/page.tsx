@@ -8,6 +8,7 @@ import { useI18n } from "@/components/providers/i18n-provider";
 import { useCurrentUser } from "@/components/providers/user-provider";
 import { getPendingApprovals, approveBookingPart } from "@/actions/bookings";
 import { getCached, setCached, invalidateCache } from "@/lib/client-cache";
+import { localizeResourceName } from "@/lib/i18n/localize-resource";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -238,7 +239,7 @@ export default function AdminApprovalsPage() {
                             ) : (
                               <Laptop className="h-3 w-3 text-[#1B3A8C]" />
                             )}
-                            <span>{item.resources?.name}</span>
+                            <span>{localizeResourceName(item.resources?.name, locale)}</span>
                           </span>
                         ))}
                       </div>
@@ -305,7 +306,7 @@ export default function AdminApprovalsPage() {
                   id="rej-note"
                   rows={3}
                   required
-                  placeholder="Contoh: Bilik Mesyuarat 1 digunakan untuk Mesyuarat Lembaga Pengarah RAC."
+                  placeholder={t("approvals.rejectNotePlaceholder")}
                   value={rejectNote}
                   onChange={(e) => setRejectNote(e.target.value)}
                   className="w-full rounded-md border border-[#E2E5EC] p-2 text-xs focus:ring-1 focus:ring-red-600"

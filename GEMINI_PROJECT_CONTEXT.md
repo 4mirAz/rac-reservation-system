@@ -88,6 +88,7 @@ generate-gemini-context.bat
 lib/client-cache.ts
 lib/i18n/en.json
 lib/i18n/index.ts
+lib/i18n/localize-resource.ts
 lib/i18n/ms.json
 lib/resource-images.ts
 lib/supabase/admin.ts
@@ -116,7 +117,7 @@ tsconfig.json
 
 ---
 
-## 3. Source Code Files (82 files)
+## 3. Source Code Files (83 files)
 
 
 ### File: `.agents/skills/anti-ai-slop/SKILL.md`
@@ -3245,7 +3246,7 @@ export default function RegisterPage() {
                       <Building className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#5B6472]" />
                       <Input
                         id="department"
-                        placeholder="Contoh: IT"
+                        placeholder={t("auth.departmentPlaceholder")}
                         value={department}
                         onChange={(e) => setDepartment(e.target.value)}
                         className="pl-8 h-9 text-xs"
@@ -3365,6 +3366,7 @@ import { useI18n } from "@/components/providers/i18n-provider";
 import { useCurrentUser } from "@/components/providers/user-provider";
 import { getPendingApprovals, approveBookingPart } from "@/actions/bookings";
 import { getCached, setCached, invalidateCache } from "@/lib/client-cache";
+import { localizeResourceName } from "@/lib/i18n/localize-resource";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -3595,7 +3597,7 @@ export default function AdminApprovalsPage() {
                             ) : (
                               <Laptop className="h-3 w-3 text-[#1B3A8C]" />
                             )}
-                            <span>{item.resources?.name}</span>
+                            <span>{localizeResourceName(item.resources?.name, locale)}</span>
                           </span>
                         ))}
                       </div>
@@ -3662,7 +3664,7 @@ export default function AdminApprovalsPage() {
                   id="rej-note"
                   rows={3}
                   required
-                  placeholder="Contoh: Bilik Mesyuarat 1 digunakan untuk Mesyuarat Lembaga Pengarah RAC."
+                  placeholder={t("approvals.rejectNotePlaceholder")}
                   value={rejectNote}
                   onChange={(e) => setRejectNote(e.target.value)}
                   className="w-full rounded-md border border-[#E2E5EC] p-2 text-xs focus:ring-1 focus:ring-red-600"
@@ -3715,6 +3717,10 @@ import Image from "next/image";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { useCurrentUser } from "@/components/providers/user-provider";
 import { getResourceImage } from "@/lib/resource-images";
+import {
+  localizeResourceName,
+  localizeResourceLocation,
+} from "@/lib/i18n/localize-resource";
 import { listResources, createResource, updateResource, deleteResource, type ResourceInput } from "@/actions/resources";
 import { getCached, setCached } from "@/lib/client-cache";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -3932,13 +3938,13 @@ export default function AdminResourcesPage() {
                           <div className="relative h-9 w-12 shrink-0 overflow-hidden rounded border border-[#E2E5EC] bg-[#F4F5F7]">
                             <Image
                               src={getResourceImage(r)}
-                              alt={r.name}
+                              alt={localizeResourceName(r.name, locale)}
                               fill
                               sizes="48px"
                               className="object-cover"
                             />
                           </div>
-                          <span>{r.name}</span>
+                          <span>{localizeResourceName(r.name, locale)}</span>
                         </div>
                       </td>
                       <td className="px-4 py-3 text-[#5B6472]">
@@ -3948,7 +3954,7 @@ export default function AdminResourcesPage() {
                         {r.type === "meeting_room" ? `${r.capacity} ${t("common.people")}` : `${r.total_quantity} ${t("common.units")}`}
                       </td>
                       <td className="px-4 py-3 text-[#5B6472]">
-                        {r.location || "-"}
+                        {localizeResourceLocation(r.location, locale) || "-"}
                       </td>
                       <td className="px-4 py-3">
                         <Badge
@@ -4062,7 +4068,7 @@ export default function AdminResourcesPage() {
                 </Label>
                 <Input
                   id="res-loc"
-                  placeholder="Contoh: Aras 2, Sayap Barat"
+                  placeholder={locale === "ms" ? "Contoh: Aras 2, Sayap Barat" : "Example: Level 2, West Wing"}
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
                   className="text-xs"
@@ -4071,11 +4077,11 @@ export default function AdminResourcesPage() {
 
               <div className="space-y-1">
                 <Label htmlFor="res-fac" className="text-xs">
-                  {t("common.facilities")} / Spesifikasi
+                  {t("common.facilities")}
                 </Label>
                 <Input
                   id="res-fac"
-                  placeholder="Contoh: Whiteboard, Smart TV, Polycom"
+                  placeholder={locale === "ms" ? "Contoh: Whiteboard, Smart TV, Polycom" : "Example: Whiteboard, Smart TV, Polycom"}
                   value={facilities}
                   onChange={(e) => setFacilities(e.target.value)}
                   className="text-xs"
@@ -4448,6 +4454,7 @@ import { useI18n } from "@/components/providers/i18n-provider";
 import { useCurrentUser } from "@/components/providers/user-provider";
 import { getBookingDetail, cancelBooking, confirmReturn } from "@/actions/bookings";
 import { getCached, setCached, invalidateCache } from "@/lib/client-cache";
+import { localizeResourceName, localizeResourceLocation } from "@/lib/i18n/localize-resource";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -4717,9 +4724,9 @@ export default function BookingDetailPage() {
                       <DoorOpen className="h-4 w-4" />
                     </div>
                     <div>
-                      <p className="font-bold text-[#111827]">{roomItem.resources?.name}</p>
+                      <p className="font-bold text-[#111827]">{localizeResourceName(roomItem.resources?.name, locale)}</p>
                       <p className="text-[11px] text-[#5B6472]">
-                        {t("common.capacity")}: {roomItem.resources?.capacity} {t("common.people")} • {roomItem.resources?.location}
+                        {t("common.capacity")}: {roomItem.resources?.capacity} {t("common.people")} • {localizeResourceLocation(roomItem.resources?.location, locale)}
                       </p>
                     </div>
                   </div>
@@ -4745,7 +4752,7 @@ export default function BookingDetailPage() {
                         <div className="flex items-center gap-2">
                           <Laptop className="h-4 w-4 text-[#1B3A8C]" />
                           <div>
-                            <p className="font-medium text-[#111827]">{item.resources?.name}</p>
+                            <p className="font-medium text-[#111827]">{localizeResourceName(item.resources?.name, locale)}</p>
                             <p className="text-[10px] text-[#5B6472]">
                               {t("common.quantity")}: {item.quantity} {t("common.units")}
                             </p>
@@ -4867,12 +4874,12 @@ export default function BookingDetailPage() {
 
             <div className="mt-4 space-y-2 text-xs">
               <Label htmlFor="cancel-reason">
-                {t("booking.reason")} {hoursBeforeStart <= 2 ? `(${t("common.required")})` : `(${t("common.optional")})`}
+                {t("common.reason")} {hoursBeforeStart <= 2 ? `(${t("common.required")})` : `(${t("common.optional")})`}
               </Label>
               <textarea
                 id="cancel-reason"
                 rows={3}
-                placeholder="Nyatakan sebab pembatalan..."
+                placeholder={locale === "ms" ? "Nyatakan sebab pembatalan..." : "State the reason for cancellation..."}
                 value={cancelReason}
                 onChange={(e) => setCancelReason(e.target.value)}
                 className="w-full rounded-md border border-[#E2E5EC] p-2 text-xs focus:ring-1 focus:ring-[#1B3A8C]"
@@ -4928,6 +4935,7 @@ import { useI18n } from "@/components/providers/i18n-provider";
 import { useCurrentUser } from "@/components/providers/user-provider";
 import { getMyBookings } from "@/actions/bookings";
 import { getCached, setCached } from "@/lib/client-cache";
+import { localizeResourceName } from "@/lib/i18n/localize-resource";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -5144,7 +5152,7 @@ export default function BookingsPage() {
                               ) : (
                                 <Laptop className="h-3 w-3 text-[#1B3A8C]" />
                               )}
-                              <span>{item.resources?.name}</span>
+                              <span>{localizeResourceName(item.resources?.name, locale)}</span>
                             </span>
                           );
                         })}
@@ -5808,13 +5816,14 @@ import React, { useState, useEffect } from "react";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { getReport, exportReportCSV, type ReportData } from "@/actions/reports";
 import { getCached, setCached } from "@/lib/client-cache";
+import { localizeResourceName } from "@/lib/i18n/localize-resource";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { FileBarChart2, Download, ShieldAlert, CheckCircle2, Clock, XCircle, TrendingUp, Loader2 } from "lucide-react";
 
 export default function ReportsPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
 
   const initialCached = getCached<ReportData>("reports");
   const [data, setData] = useState<ReportData | null>(initialCached ?? null);
@@ -5964,7 +5973,7 @@ export default function ReportsPage() {
                       <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#1B3A8C] text-[10px] font-bold text-white">
                         {idx + 1}
                       </span>
-                      <span className="font-semibold text-[#111827]">{res.resourceName}</span>
+                      <span className="font-semibold text-[#111827]">{localizeResourceName(res.resourceName, locale)}</span>
                     </div>
                     <Badge variant="outline">{res.count} {t("common.bookings")}</Badge>
                   </div>
@@ -6138,6 +6147,7 @@ import { useI18n } from "@/components/providers/i18n-provider";
 import { useCurrentUser } from "@/components/providers/user-provider";
 import { getMyWaitingList, claimWaitingList, leaveWaitingList } from "@/actions/waiting-list";
 import { getCached, setCached, invalidateCache } from "@/lib/client-cache";
+import { localizeResourceName } from "@/lib/i18n/localize-resource";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -6279,7 +6289,7 @@ export default function WaitingListPage() {
                     <div className="space-y-1 text-xs">
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-[#111827]">
-                          {item.resources?.name}
+                          {localizeResourceName(item.resources?.name, locale)}
                         </span>
                         <Badge variant={isNotified ? "pending" : "outline"} className="text-[10px]">
                           {t(`statuses.${item.status}`)}
@@ -6531,11 +6541,16 @@ pause
 ```typescript
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import { format } from "date-fns";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { getResourceImage } from "@/lib/resource-images";
+import {
+  localizeResourceName,
+  localizeResourceLocation,
+  localizeResourceFacilities,
+} from "@/lib/i18n/localize-resource";
 import { createBooking } from "@/actions/bookings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -6562,7 +6577,8 @@ export function BookingDrawer({
   initialResourceId,
   onSuccess,
 }: BookingDrawerProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const bodyRef = useRef<HTMLDivElement>(null);
 
   const rooms = resources.filter((r) => r.type === "meeting_room" && r.status === "active");
   const equipments = resources.filter((r) => r.type === "equipment" && r.status === "active");
@@ -6622,6 +6638,13 @@ export function BookingDrawer({
       setPurpose("");
       setErrorMsg(null);
       setSuccessCode(null);
+
+      // Pastikan posisi scroll sentiasa bermula di paling atas supaya Tajuk & Tarikh tidak tersembunyi
+      requestAnimationFrame(() => {
+        if (bodyRef.current) {
+          bodyRef.current.scrollTop = 0;
+        }
+      });
     }
   }, [isOpen, initialDate, initialHour, initialResourceId]);
 
@@ -6706,9 +6729,9 @@ export function BookingDrawer({
       aria-modal="true"
       aria-labelledby="booking-modal-title"
     >
-      <div className="relative flex w-full max-w-[540px] max-h-[90vh] flex-col overflow-hidden rounded-xl border border-[#E2E5EC] bg-white shadow-2xl">
+      <div className="relative flex w-full max-w-[620px] max-h-[92vh] flex-col overflow-hidden rounded-xl border border-[#E2E5EC] bg-white shadow-2xl">
         {/* Header Modal */}
-        <div className="shrink-0 flex items-start justify-between gap-4 border-b border-[#E2E5EC] bg-white px-5 py-4">
+        <div className="shrink-0 flex items-start justify-between gap-4 border-b border-[#E2E5EC] bg-white px-5 py-3.5">
           <div>
             <h2 id="booking-modal-title" className="text-base font-bold text-[#111827]">
               {t("booking.newTitle")}
@@ -6731,7 +6754,7 @@ export function BookingDrawer({
         </div>
 
         {/* Kandungan Borang */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4 text-xs">
+        <div ref={bodyRef} className="flex-1 overflow-y-auto px-5 py-3.5 space-y-3.5 text-xs">
           {errorMsg && (
             <div className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-red-800">
               <AlertCircle className="h-4 w-4 shrink-0 text-red-600 mt-0.5" />
@@ -6759,9 +6782,9 @@ export function BookingDrawer({
               </Button>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form id="booking-modal-form" onSubmit={handleSubmit} className="space-y-3.5">
               {/* Tajuk Mesyuarat */}
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 <Label htmlFor="b-title" className="text-xs font-semibold text-[#111827]">
                   {t("booking.titleLabel")} <span className="text-red-600">*</span>
                 </Label>
@@ -6776,8 +6799,8 @@ export function BookingDrawer({
               </div>
 
               {/* Tarikh & Masa */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="space-y-1.5">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                <div className="space-y-1">
                   <Label htmlFor="b-date" className="text-xs font-semibold text-[#111827]">
                     {t("booking.dateLabel")}
                   </Label>
@@ -6790,7 +6813,7 @@ export function BookingDrawer({
                     className="h-9 text-xs"
                   />
                 </div>
-                <div className="space-y-1.5">
+                <div className="space-y-1">
                   <Label htmlFor="b-start" className="text-xs font-semibold text-[#111827]">
                     {t("booking.startTimeLabel")}
                   </Label>
@@ -6803,7 +6826,7 @@ export function BookingDrawer({
                     className="h-9 text-xs"
                   />
                 </div>
-                <div className="space-y-1.5">
+                <div className="space-y-1">
                   <Label htmlFor="b-end" className="text-xs font-semibold text-[#111827]">
                     {t("booking.endTimeLabel")}
                   </Label>
@@ -6819,7 +6842,7 @@ export function BookingDrawer({
               </div>
 
               {/* Pilihan Bilik Mesyuarat (0 atau 1) */}
-              <div className="space-y-2 pt-3 border-t border-[#E2E5EC]">
+              <div className="space-y-1.5 pt-2.5 border-t border-[#E2E5EC]">
                 <div className="flex items-center gap-1.5 font-semibold text-[#111827]">
                   <DoorOpen className="h-4 w-4 text-[#1B3A8C]" />
                   <span>{t("booking.roomSelection")}</span>
@@ -6832,31 +6855,34 @@ export function BookingDrawer({
                   <option value="">{t("booking.noRoom")}</option>
                   {rooms.map((rm) => (
                     <option key={rm.id} value={rm.id}>
-                      {rm.name} ({t("common.capacity")}: {rm.capacity} {t("common.people")}) - {rm.location}
+                      {localizeResourceName(rm.name, locale)} ({t("common.capacity")}: {rm.capacity} {t("common.people")}) - {localizeResourceLocation(rm.location, locale)}
                     </option>
                   ))}
                 </select>
                 {selectedRoomId && (() => {
                   const selectedRoom = rooms.find((r) => r.id === selectedRoomId);
                   if (!selectedRoom) return null;
+                  const roomTitle = localizeResourceName(selectedRoom.name, locale);
                   return (
-                    <div className="mt-2 flex items-center gap-3 rounded-lg border border-[#E2E5EC] bg-[#F4F5F7]/60 p-2">
-                      <div className="relative h-12 w-20 shrink-0 overflow-hidden rounded border border-[#E2E5EC] bg-white">
+                    <div className="mt-1.5 flex items-center gap-3 rounded-lg border border-[#E2E5EC] bg-[#F4F5F7]/60 p-2">
+                      <div className="relative h-11 w-16 shrink-0 overflow-hidden rounded border border-[#E2E5EC] bg-white">
                         <Image
                           src={getResourceImage(selectedRoom)}
-                          alt={selectedRoom.name}
+                          alt={roomTitle}
                           fill
-                          sizes="80px"
+                          sizes="64px"
                           className="object-cover"
                         />
                       </div>
                       <div className="min-w-0 text-[11px]">
-                        <p className="font-bold text-[#111827] truncate">{selectedRoom.name}</p>
+                        <p className="font-bold text-[#111827] truncate">{roomTitle}</p>
                         <p className="text-[#5B6472] truncate">
-                          {selectedRoom.capacity} {t("common.people")} • {selectedRoom.location}
+                          {selectedRoom.capacity} {t("common.people")} • {localizeResourceLocation(selectedRoom.location, locale)}
                         </p>
                         {selectedRoom.facilities && (
-                          <p className="text-[10px] text-[#5B6472] truncate">{selectedRoom.facilities}</p>
+                          <p className="text-[10px] text-[#5B6472] truncate">
+                            {localizeResourceFacilities(selectedRoom.facilities, locale)}
+                          </p>
                         )}
                       </div>
                     </div>
@@ -6864,48 +6890,49 @@ export function BookingDrawer({
                 })()}
               </div>
 
-              {/* Pilihan Peralatan IT (0 atau banyak) */}
-              <div className="space-y-2 pt-3 border-t border-[#E2E5EC]">
+              {/* Pilihan Peralatan IT (0 atau banyak - Grid 2 Kolum supaya padat & kemas) */}
+              <div className="space-y-1.5 pt-2.5 border-t border-[#E2E5EC]">
                 <div className="flex items-center gap-1.5 font-semibold text-[#111827]">
                   <Laptop className="h-4 w-4 text-[#1B3A8C]" />
                   <span>{t("booking.equipmentSelection")}</span>
                 </div>
-                <div className="space-y-1.5 rounded-lg border border-[#E2E5EC] bg-[#F4F5F7]/40 p-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 rounded-lg border border-[#E2E5EC] bg-[#F4F5F7]/40 p-2">
                   {equipments.length === 0 ? (
-                    <p className="py-2 text-center text-xs text-[#5B6472]">
+                    <p className="col-span-full py-2 text-center text-xs text-[#5B6472]">
                       {t("booking.noEquipmentsAvailable")}
                     </p>
                   ) : (
                     equipments.map((eq) => {
                       const isChecked = selectedEquipments.includes(eq.id);
+                      const eqTitle = localizeResourceName(eq.name, locale);
                       return (
                         <label
                           key={eq.id}
-                          className={`flex cursor-pointer items-center justify-between rounded-md border px-2.5 py-2 transition-colors ${
+                          className={`flex cursor-pointer items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 transition-colors ${
                             isChecked
                               ? "border-[#1B3A8C]/40 bg-blue-50/70"
                               : "border-transparent bg-white hover:bg-[#F4F5F7]"
                           }`}
                         >
-                          <div className="flex items-center gap-2.5">
+                          <div className="flex items-center gap-2 min-w-0">
                             <input
                               type="checkbox"
                               checked={isChecked}
                               onChange={() => toggleEquipment(eq.id)}
-                              className="h-4 w-4 rounded border-gray-300 text-[#1B3A8C] focus:ring-[#1B3A8C]"
+                              className="h-3.5 w-3.5 shrink-0 rounded border-gray-300 text-[#1B3A8C] focus:ring-[#1B3A8C]"
                             />
-                            <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded border border-[#E2E5EC] bg-[#F4F5F7]">
+                            <div className="relative h-7 w-7 shrink-0 overflow-hidden rounded border border-[#E2E5EC] bg-[#F4F5F7]">
                               <Image
                                 src={getResourceImage(eq)}
-                                alt={eq.name}
+                                alt={eqTitle}
                                 fill
-                                sizes="32px"
+                                sizes="28px"
                                 className="object-cover"
                               />
                             </div>
-                            <span className="font-medium text-[#111827]">{eq.name}</span>
+                            <span className="truncate font-medium text-[#111827]">{eqTitle}</span>
                           </div>
-                          <Badge variant="outline" className="bg-white text-[10px] font-medium text-[#5B6472]">
+                          <Badge variant="outline" className="shrink-0 bg-white text-[10px] font-medium text-[#5B6472]">
                             {eq.total_quantity} {t("common.units")}
                           </Badge>
                         </label>
@@ -6916,7 +6943,7 @@ export function BookingDrawer({
               </div>
 
               {/* Tujuan / Agenda */}
-              <div className="space-y-1.5 pt-1">
+              <div className="space-y-1">
                 <Label htmlFor="b-purpose" className="text-xs font-semibold text-[#111827]">
                   {t("booking.purposeLabel")}
                 </Label>
@@ -6926,38 +6953,42 @@ export function BookingDrawer({
                   placeholder={t("booking.purposePlaceholder")}
                   value={purpose}
                   onChange={(e) => setPurpose(e.target.value)}
-                  className="w-full rounded-md border border-[#E2E5EC] p-2.5 text-xs text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#1B3A8C]"
+                  className="w-full rounded-md border border-[#E2E5EC] p-2 text-xs text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#1B3A8C]"
                 />
-              </div>
-
-              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#E2E5EC]">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={onClose}
-                  disabled={loading}
-                  className="h-9 px-4 text-xs"
-                >
-                  {t("common.cancel")}
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={loading}
-                  className="h-9 flex-1 sm:flex-none sm:min-w-[200px] bg-[#1B3A8C] hover:bg-[#142A66] text-white text-xs font-semibold"
-                >
-                  {loading ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      {t("booking.checkingOverlap")}
-                    </>
-                  ) : (
-                    t("booking.submitBooking")
-                  )}
-                </Button>
               </div>
             </form>
           )}
         </div>
+
+        {/* Footer Tetap (Tidak Terpotong) */}
+        {!successCode && (
+          <div className="shrink-0 flex items-center justify-end gap-2.5 border-t border-[#E2E5EC] bg-white px-5 py-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              disabled={loading}
+              className="h-9 px-4 text-xs"
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button
+              type="submit"
+              form="booking-modal-form"
+              disabled={loading}
+              className="h-9 flex-1 sm:flex-none sm:min-w-[200px] bg-[#1B3A8C] hover:bg-[#142A66] text-white text-xs font-semibold"
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  {t("booking.checkingOverlap")}
+                </>
+              ) : (
+                t("booking.submitBooking")
+              )}
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -6992,6 +7023,7 @@ import { ms as msLocale, enUS } from "date-fns/locale";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { getCalendarWeek } from "@/actions/resources";
 import { getCached, setCached, invalidateCache } from "@/lib/client-cache";
+import { localizeResourceName } from "@/lib/i18n/localize-resource";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ChevronLeft, ChevronRight, Plus, Loader2 } from "lucide-react";
@@ -7177,7 +7209,7 @@ export function CalendarView({
             </option>
             {resources.map((r) => (
               <option key={r.id} value={r.id}>
-                {r.name} ({r.type === "meeting_room" ? `${r.capacity} ${t("common.people")}` : `${r.total_quantity} ${t("common.units")}`})
+                {localizeResourceName(r.name, locale)} ({r.type === "meeting_room" ? `${r.capacity} ${t("common.people")}` : `${r.total_quantity} ${t("common.units")}`})
               </option>
             ))}
           </select>
@@ -7382,7 +7414,7 @@ export function CalendarView({
                                 </Badge>
                               </div>
                               <div className="mt-0.5 truncate text-[10px] text-[#5B6472]">
-                                {event.resourceName}
+                                {localizeResourceName(event.resourceName, locale)}
                                 {event.bookerName ? ` • ${event.bookerName}` : ""}
                               </div>
                             </div>
@@ -8226,6 +8258,11 @@ import React from "react";
 import Image from "next/image";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { getResourceImage } from "@/lib/resource-images";
+import {
+  localizeResourceName,
+  localizeResourceLocation,
+  localizeResourceFacilities,
+} from "@/lib/i18n/localize-resource";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -8246,9 +8283,12 @@ interface ResourceCardProps {
 }
 
 export function ResourceCard({ resource, onSelectForBooking }: ResourceCardProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const isRoom = resource.type === "meeting_room";
   const imageSrc = getResourceImage(resource);
+  const displayName = localizeResourceName(resource.name, locale);
+  const displayLocation = localizeResourceLocation(resource.location, locale);
+  const displayFacilities = localizeResourceFacilities(resource.facilities, locale);
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -8270,7 +8310,7 @@ export function ResourceCard({ resource, onSelectForBooking }: ResourceCardProps
         <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#F4F5F7] border-b border-[#E2E5EC]">
           <Image
             src={imageSrc}
-            alt={resource.name}
+            alt={displayName}
             fill
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
             className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
@@ -8286,7 +8326,7 @@ export function ResourceCard({ resource, onSelectForBooking }: ResourceCardProps
 
         <CardHeader className="pb-2.5 pt-3.5">
           <CardTitle className="text-sm font-bold text-[#111827] leading-snug">
-            {resource.name}
+            {displayName}
           </CardTitle>
         </CardHeader>
 
@@ -8309,18 +8349,18 @@ export function ResourceCard({ resource, onSelectForBooking }: ResourceCardProps
           )}
 
           {/* Lokasi */}
-          {resource.location && (
+          {displayLocation && (
             <div className="flex items-center gap-1.5">
               <MapPin className="h-3.5 w-3.5 shrink-0 text-[#5B6472]" />
-              <span className="truncate">{resource.location}</span>
+              <span className="truncate">{displayLocation}</span>
             </div>
           )}
 
           {/* Kemudahan / Spesifikasi */}
-          {resource.facilities && (
+          {displayFacilities && (
             <div className="flex items-start gap-1.5">
               <Wrench className="h-3.5 w-3.5 shrink-0 mt-0.5 text-[#5B6472]" />
-              <span className="line-clamp-2 text-[11px]">{resource.facilities}</span>
+              <span className="line-clamp-2 text-[11px]">{displayFacilities}</span>
             </div>
           )}
         </CardContent>
@@ -10636,6 +10676,55 @@ export function translate(dict: Dictionary, key: string, fallback?: string): str
   }
 
   return typeof current === "string" ? current : fallback || key;
+}
+
+```
+
+---
+### File: `lib/i18n/localize-resource.ts`
+
+```typescript
+import type { Locale } from "@/lib/i18n";
+
+/**
+ * Menterjemah nama sumber daripada pangkalan data supaya selari dengan mod bahasa BM / EN.
+ */
+export function localizeResourceName(name: string | null | undefined, locale: Locale): string {
+  if (!name) return "";
+  if (locale === "ms") return name;
+
+  const trimmed = name.trim();
+  const lower = trimmed.toLowerCase();
+
+  if (lower === "kamera") return "Camera";
+  if (lower.includes("lampu") || lower.includes("lighting")) return "Lighting Kit";
+  if (lower === "bilik mesyuarat 10 / dewan") return "Meeting Room 10 / Hall";
+
+  const roomMatch = trimmed.match(/^Bilik Mesyuarat\s+(\d+)(.*)$/i);
+  if (roomMatch) {
+    return `Meeting Room ${roomMatch[1]}${roomMatch[2]}`;
+  }
+
+  return trimmed;
+}
+
+export function localizeResourceLocation(location: string | null | undefined, locale: Locale): string {
+  if (!location) return "";
+  if (locale === "ms") return location;
+
+  return location
+    .replace(/Kaunter IT Aras\s+(\d+)/gi, "IT Counter Level $1")
+    .replace(/Bilik IT Media Aras\s+(\d+)/gi, "IT Media Room Level $1")
+    .replace(/Aras\s+(\d+)/gi, "Level $1")
+    .replace(/Sayap Barat/gi, "West Wing")
+    .replace(/Sayap Timur/gi, "East Wing");
+}
+
+export function localizeResourceFacilities(facilities: string | null | undefined, locale: Locale): string {
+  if (!facilities) return "";
+  if (locale === "ms") return facilities;
+
+  return facilities.replace(/dengan stand/gi, "with stands");
 }
 
 ```

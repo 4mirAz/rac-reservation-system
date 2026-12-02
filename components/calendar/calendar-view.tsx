@@ -21,6 +21,7 @@ import { ms as msLocale, enUS } from "date-fns/locale";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { getCalendarWeek } from "@/actions/resources";
 import { getCached, setCached, invalidateCache } from "@/lib/client-cache";
+import { localizeResourceName } from "@/lib/i18n/localize-resource";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ChevronLeft, ChevronRight, Plus, Loader2 } from "lucide-react";
@@ -206,7 +207,7 @@ export function CalendarView({
             </option>
             {resources.map((r) => (
               <option key={r.id} value={r.id}>
-                {r.name} ({r.type === "meeting_room" ? `${r.capacity} ${t("common.people")}` : `${r.total_quantity} ${t("common.units")}`})
+                {localizeResourceName(r.name, locale)} ({r.type === "meeting_room" ? `${r.capacity} ${t("common.people")}` : `${r.total_quantity} ${t("common.units")}`})
               </option>
             ))}
           </select>
@@ -411,7 +412,7 @@ export function CalendarView({
                                 </Badge>
                               </div>
                               <div className="mt-0.5 truncate text-[10px] text-[#5B6472]">
-                                {event.resourceName}
+                                {localizeResourceName(event.resourceName, locale)}
                                 {event.bookerName ? ` • ${event.bookerName}` : ""}
                               </div>
                             </div>

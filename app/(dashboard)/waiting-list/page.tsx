@@ -9,6 +9,7 @@ import { useI18n } from "@/components/providers/i18n-provider";
 import { useCurrentUser } from "@/components/providers/user-provider";
 import { getMyWaitingList, claimWaitingList, leaveWaitingList } from "@/actions/waiting-list";
 import { getCached, setCached, invalidateCache } from "@/lib/client-cache";
+import { localizeResourceName } from "@/lib/i18n/localize-resource";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -150,7 +151,7 @@ export default function WaitingListPage() {
                     <div className="space-y-1 text-xs">
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-[#111827]">
-                          {item.resources?.name}
+                          {localizeResourceName(item.resources?.name, locale)}
                         </span>
                         <Badge variant={isNotified ? "pending" : "outline"} className="text-[10px]">
                           {t(`statuses.${item.status}`)}

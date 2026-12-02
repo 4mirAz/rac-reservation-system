@@ -9,6 +9,7 @@ import { useI18n } from "@/components/providers/i18n-provider";
 import { useCurrentUser } from "@/components/providers/user-provider";
 import { getBookingDetail, cancelBooking, confirmReturn } from "@/actions/bookings";
 import { getCached, setCached, invalidateCache } from "@/lib/client-cache";
+import { localizeResourceName, localizeResourceLocation } from "@/lib/i18n/localize-resource";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -278,9 +279,9 @@ export default function BookingDetailPage() {
                       <DoorOpen className="h-4 w-4" />
                     </div>
                     <div>
-                      <p className="font-bold text-[#111827]">{roomItem.resources?.name}</p>
+                      <p className="font-bold text-[#111827]">{localizeResourceName(roomItem.resources?.name, locale)}</p>
                       <p className="text-[11px] text-[#5B6472]">
-                        {t("common.capacity")}: {roomItem.resources?.capacity} {t("common.people")} • {roomItem.resources?.location}
+                        {t("common.capacity")}: {roomItem.resources?.capacity} {t("common.people")} • {localizeResourceLocation(roomItem.resources?.location, locale)}
                       </p>
                     </div>
                   </div>
@@ -306,7 +307,7 @@ export default function BookingDetailPage() {
                         <div className="flex items-center gap-2">
                           <Laptop className="h-4 w-4 text-[#1B3A8C]" />
                           <div>
-                            <p className="font-medium text-[#111827]">{item.resources?.name}</p>
+                            <p className="font-medium text-[#111827]">{localizeResourceName(item.resources?.name, locale)}</p>
                             <p className="text-[10px] text-[#5B6472]">
                               {t("common.quantity")}: {item.quantity} {t("common.units")}
                             </p>
@@ -428,12 +429,12 @@ export default function BookingDetailPage() {
 
             <div className="mt-4 space-y-2 text-xs">
               <Label htmlFor="cancel-reason">
-                {t("booking.reason")} {hoursBeforeStart <= 2 ? `(${t("common.required")})` : `(${t("common.optional")})`}
+                {t("common.reason")} {hoursBeforeStart <= 2 ? `(${t("common.required")})` : `(${t("common.optional")})`}
               </Label>
               <textarea
                 id="cancel-reason"
                 rows={3}
-                placeholder="Nyatakan sebab pembatalan..."
+                placeholder={locale === "ms" ? "Nyatakan sebab pembatalan..." : "State the reason for cancellation..."}
                 value={cancelReason}
                 onChange={(e) => setCancelReason(e.target.value)}
                 className="w-full rounded-md border border-[#E2E5EC] p-2 text-xs focus:ring-1 focus:ring-[#1B3A8C]"

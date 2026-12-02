@@ -5,6 +5,10 @@ import Image from "next/image";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { useCurrentUser } from "@/components/providers/user-provider";
 import { getResourceImage } from "@/lib/resource-images";
+import {
+  localizeResourceName,
+  localizeResourceLocation,
+} from "@/lib/i18n/localize-resource";
 import { listResources, createResource, updateResource, deleteResource, type ResourceInput } from "@/actions/resources";
 import { getCached, setCached } from "@/lib/client-cache";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -222,13 +226,13 @@ export default function AdminResourcesPage() {
                           <div className="relative h-9 w-12 shrink-0 overflow-hidden rounded border border-[#E2E5EC] bg-[#F4F5F7]">
                             <Image
                               src={getResourceImage(r)}
-                              alt={r.name}
+                              alt={localizeResourceName(r.name, locale)}
                               fill
                               sizes="48px"
                               className="object-cover"
                             />
                           </div>
-                          <span>{r.name}</span>
+                          <span>{localizeResourceName(r.name, locale)}</span>
                         </div>
                       </td>
                       <td className="px-4 py-3 text-[#5B6472]">
@@ -238,7 +242,7 @@ export default function AdminResourcesPage() {
                         {r.type === "meeting_room" ? `${r.capacity} ${t("common.people")}` : `${r.total_quantity} ${t("common.units")}`}
                       </td>
                       <td className="px-4 py-3 text-[#5B6472]">
-                        {r.location || "-"}
+                        {localizeResourceLocation(r.location, locale) || "-"}
                       </td>
                       <td className="px-4 py-3">
                         <Badge
@@ -352,7 +356,7 @@ export default function AdminResourcesPage() {
                 </Label>
                 <Input
                   id="res-loc"
-                  placeholder="Contoh: Aras 2, Sayap Barat"
+                  placeholder={locale === "ms" ? "Contoh: Aras 2, Sayap Barat" : "Example: Level 2, West Wing"}
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
                   className="text-xs"
@@ -361,11 +365,11 @@ export default function AdminResourcesPage() {
 
               <div className="space-y-1">
                 <Label htmlFor="res-fac" className="text-xs">
-                  {t("common.facilities")} / Spesifikasi
+                  {t("common.facilities")}
                 </Label>
                 <Input
                   id="res-fac"
-                  placeholder="Contoh: Whiteboard, Smart TV, Polycom"
+                  placeholder={locale === "ms" ? "Contoh: Whiteboard, Smart TV, Polycom" : "Example: Whiteboard, Smart TV, Polycom"}
                   value={facilities}
                   onChange={(e) => setFacilities(e.target.value)}
                   className="text-xs"

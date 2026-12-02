@@ -4,6 +4,11 @@ import React from "react";
 import Image from "next/image";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { getResourceImage } from "@/lib/resource-images";
+import {
+  localizeResourceName,
+  localizeResourceLocation,
+  localizeResourceFacilities,
+} from "@/lib/i18n/localize-resource";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,9 +29,12 @@ interface ResourceCardProps {
 }
 
 export function ResourceCard({ resource, onSelectForBooking }: ResourceCardProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const isRoom = resource.type === "meeting_room";
   const imageSrc = getResourceImage(resource);
+  const displayName = localizeResourceName(resource.name, locale);
+  const displayLocation = localizeResourceLocation(resource.location, locale);
+  const displayFacilities = localizeResourceFacilities(resource.facilities, locale);
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -48,7 +56,7 @@ export function ResourceCard({ resource, onSelectForBooking }: ResourceCardProps
         <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#F4F5F7] border-b border-[#E2E5EC]">
           <Image
             src={imageSrc}
-            alt={resource.name}
+            alt={displayName}
             fill
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
             className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
@@ -64,7 +72,7 @@ export function ResourceCard({ resource, onSelectForBooking }: ResourceCardProps
 
         <CardHeader className="pb-2.5 pt-3.5">
           <CardTitle className="text-sm font-bold text-[#111827] leading-snug">
-            {resource.name}
+            {displayName}
           </CardTitle>
         </CardHeader>
 
@@ -87,18 +95,18 @@ export function ResourceCard({ resource, onSelectForBooking }: ResourceCardProps
           )}
 
           {/* Lokasi */}
-          {resource.location && (
+          {displayLocation && (
             <div className="flex items-center gap-1.5">
               <MapPin className="h-3.5 w-3.5 shrink-0 text-[#5B6472]" />
-              <span className="truncate">{resource.location}</span>
+              <span className="truncate">{displayLocation}</span>
             </div>
           )}
 
           {/* Kemudahan / Spesifikasi */}
-          {resource.facilities && (
+          {displayFacilities && (
             <div className="flex items-start gap-1.5">
               <Wrench className="h-3.5 w-3.5 shrink-0 mt-0.5 text-[#5B6472]" />
-              <span className="line-clamp-2 text-[11px]">{resource.facilities}</span>
+              <span className="line-clamp-2 text-[11px]">{displayFacilities}</span>
             </div>
           )}
         </CardContent>

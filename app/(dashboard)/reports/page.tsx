@@ -4,13 +4,14 @@ import React, { useState, useEffect } from "react";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { getReport, exportReportCSV, type ReportData } from "@/actions/reports";
 import { getCached, setCached } from "@/lib/client-cache";
+import { localizeResourceName } from "@/lib/i18n/localize-resource";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { FileBarChart2, Download, ShieldAlert, CheckCircle2, Clock, XCircle, TrendingUp, Loader2 } from "lucide-react";
 
 export default function ReportsPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
 
   const initialCached = getCached<ReportData>("reports");
   const [data, setData] = useState<ReportData | null>(initialCached ?? null);
@@ -160,7 +161,7 @@ export default function ReportsPage() {
                       <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#1B3A8C] text-[10px] font-bold text-white">
                         {idx + 1}
                       </span>
-                      <span className="font-semibold text-[#111827]">{res.resourceName}</span>
+                      <span className="font-semibold text-[#111827]">{localizeResourceName(res.resourceName, locale)}</span>
                     </div>
                     <Badge variant="outline">{res.count} {t("common.bookings")}</Badge>
                   </div>
