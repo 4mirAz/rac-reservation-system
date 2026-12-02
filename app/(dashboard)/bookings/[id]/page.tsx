@@ -416,7 +416,7 @@ export default function BookingDetailPage() {
 
       {/* Modal Dialog Pembatalan Tempahan */}
       {isCancelModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <div className="!mt-0 fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-md rounded-lg border border-[#E2E5EC] bg-white p-5 shadow-xl">
             <h3 className="text-sm font-bold text-[#111827]">
               {hoursBeforeStart > 2 ? t("booking.cancelBooking") : t("booking.cancelRequestTitle")}

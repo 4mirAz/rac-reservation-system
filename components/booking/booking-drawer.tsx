@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import Image from "next/image";
 import { format } from "date-fns";
 import { useI18n } from "@/components/providers/i18n-provider";
@@ -176,9 +177,11 @@ export function BookingDrawer({
     setLoading(false);
   };
 
-  return (
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 sm:p-6"
       onClick={(e) => {
         if (e.target === e.currentTarget && !loading) {
           onClose();
@@ -188,7 +191,7 @@ export function BookingDrawer({
       aria-modal="true"
       aria-labelledby="booking-modal-title"
     >
-      <div className="relative flex w-full max-w-[620px] max-h-[92vh] flex-col overflow-hidden rounded-xl border border-[#E2E5EC] bg-white shadow-2xl">
+      <div className="relative flex w-full max-w-[620px] max-h-[calc(100vh-2rem)] flex-col overflow-hidden rounded-xl border border-[#E2E5EC] bg-white shadow-2xl">
         {/* Header Modal */}
         <div className="shrink-0 flex items-start justify-between gap-4 border-b border-[#E2E5EC] bg-white px-5 py-3.5">
           <div>
@@ -449,6 +452,7 @@ export function BookingDrawer({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

@@ -293,7 +293,7 @@ export default function AdminResourcesPage() {
 
       {/* Modal Borang Tambah / Edit Sumber */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <div className="!mt-0 fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-md rounded-lg border border-[#E2E5EC] bg-white p-5 shadow-xl">
             <div className="flex items-center justify-between pb-3 border-b border-[#E2E5EC]">
               <h3 className="text-sm font-bold text-[#111827]">
